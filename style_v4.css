@@ -1568,3 +1568,39 @@ body.site-tawseat8 .sidebar .project-name {
 @media print {
   .site-switcher, .mobile-site-pill { display: none !important; }
 }
+
+/* Read-Only Viewer Mode */
+.readonly-badge {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  margin-top: 6px;
+  padding: 5px 10px;
+  border-radius: 20px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  background: rgba(245, 158, 11, 0.14);
+  color: #92400e;
+  border: 1px solid rgba(217, 119, 6, 0.35);
+}
+body.readonly-mode .readonly-badge {
+  display: inline-flex;
+}
+body.readonly-mode #extractDate,
+body.readonly-mode #extractNotes,
+body.readonly-mode #supExtractDate,
+body.readonly-mode #supExtractNotes,
+body.readonly-mode #extractBody .extract-input,
+body.readonly-mode #extractBody .extract-select,
+body.readonly-mode #supExtractBody .extract-input,
+body.readonly-mode #supExtractBody .extract-select {
+  pointer-events: none !important;
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  cursor: default !important;
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  color: var(--text-primary) !important;
+  opacity: 1 !important;
+}
