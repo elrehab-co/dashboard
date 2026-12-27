@@ -857,7 +857,7 @@ function doLogin(){
             <div class="card">
                 <div class="table-wrapper">
                     <table class="data-table" id="revenueTable">
-                        <thead><tr><th>م</th><th>تاريخ الصرف</th><th>رقم المناقصة</th><th>رقم المستخلص</th><th>الرقم المرجعي</th><th>نوع التدفق</th><th>المبلغ المستلم</th><th>حذف</th></tr></thead>
+                        <thead><tr><th>م</th><th>تاريخ الصرف</th><th>رقم المناقصة</th><th>رقم المستخلص</th><th>الرقم المرجعي</th><th>نوع التدفق</th><th>المبلغ المستلم</th><th>تعديل / حذف</th></tr></thead>
                         <tbody id="revenueBody"></tbody>
                     </table>
                 </div>
@@ -4355,11 +4355,11 @@ function openEditRevenueModal(id) {
           <h3 style="margin:0;color:#222;">✏️ تعديل الإيراد</h3>
           <button type="button" id="revEditClose" style="border:none;background:#eee;border-radius:8px;width:34px;height:34px;cursor:pointer;font-size:16px;">✕</button>
         </div>
-        <div style="margin-bottom:12px;"><label style="${lbl}">التاريخ *</label><input id="revEdDate" type="text" placeholder="YYYY/MM/DD" style="${inp}" value="${esc((rev.date||'').replace(/-/g,'/'))}"></div>
-        <div style="margin-bottom:12px;"><label style="${lbl}">نوع التدفق *</label><input id="revEdFlow" type="text" style="${inp}" value="${esc(rev.flowType)}"></div>
-        <div style="margin-bottom:12px;"><label style="${lbl}">اسم المشروع / المناقصة</label><input id="revEdTender" type="text" style="${inp}" value="${esc(rev.tender)}"></div>
+        <div style="margin-bottom:12px;"><label style="${lbl}">تاريخ الصرف *</label><input id="revEdDate" type="text" placeholder="DD/MM/YYYY" style="${inp}" value="${esc((rev.date||'').replace(/-/g,'/'))}"></div>
+        <div style="margin-bottom:12px;"><label style="${lbl}">رقم المناقصة</label><input id="revEdTender" type="text" style="${inp}" value="${esc(rev.tender)}"></div>
         <div style="margin-bottom:12px;"><label style="${lbl}">رقم المستخلص</label><input id="revEdExtract" type="text" style="${inp}" value="${esc(rev.extractNo)}"></div>
-        <div style="margin-bottom:12px;"><label style="${lbl}">الرقم المرجعي / الإيصال</label><input id="revEdRef" type="text" style="${inp}" value="${esc(rev.ref)}"></div>
+        <div style="margin-bottom:12px;"><label style="${lbl}">الرقم المرجعي</label><input id="revEdRef" type="text" style="${inp}" value="${esc(rev.ref)}"></div>
+        <div style="margin-bottom:12px;"><label style="${lbl}">نوع التدفق *</label><input id="revEdFlow" type="text" style="${inp}" value="${esc(rev.flowType)}"></div>
         <div style="margin-bottom:18px;"><label style="${lbl}">المبلغ المستلم (ج.م) *</label><input id="revEdAmount" type="number" step="0.01" min="0" style="${inp}" value="${esc(rev.amount)}"></div>
         <div style="display:flex;gap:10px;">
           <button type="button" id="revEditSave" style="flex:1;padding:12px;border:none;border-radius:8px;background:#2e7d32;color:#fff;font-size:15px;font-weight:700;cursor:pointer;font-family:inherit;">💾 حفظ التعديلات</button>
@@ -4603,7 +4603,7 @@ function renderRevenue(){
     const countEl=gi('revenueCount');if(countEl)countEl.textContent=toAr(fil.length)+' إيراد';
     const tb=gi('revenueBody');
     if(!fil.length){tb.innerHTML='';show('revenueEmpty');hide('revenueTable');}
-    else{hide('revenueEmpty');show('revenueTable');tb.innerHTML=fil.map((r,i)=>`<tr style="animation-delay:${Math.min(i*0.02,0.5)}s"><td>${toAr(i+1)}</td><td class="date-cell">${fmtDate(r.date)}</td><td>${r.flowType||'—'}</td><td><strong>${r.tender||'—'}</strong></td><td>${r.extractNo||'—'}</td><td>${r.ref?toAr(r.ref):'—'}</td><td class="amount-cell">${fmtCur(r.amount)}</td><td><button class="btn btn-icon-only btn-edit" onclick="openEditRevenueModal('${r.id}')" title="تعديل" style="margin-left:4px;">✏️</button><button class="btn btn-icon-only btn-delete" onclick="confirmDeleteRevenue('${r.id}')" title="حذف">🗑️</button></td></tr>`).join('');}
+    else{hide('revenueEmpty');show('revenueTable');tb.innerHTML=fil.map((r,i)=>`<tr style="animation-delay:${Math.min(i*0.02,0.5)}s"><td>${toAr(i+1)}</td><td class="date-cell">${fmtDate(r.date)}</td><td><strong>${r.tender||'—'}</strong></td><td>${r.extractNo||'—'}</td><td>${r.ref||'—'}</td><td>${r.flowType||'—'}</td><td class="amount-cell">${fmtCur(r.amount)}</td><td><button class="btn btn-icon-only btn-edit" onclick="openEditRevenueModal('${r.id}')" title="تعديل" style="margin-left:4px;">✏️</button><button class="btn btn-icon-only btn-delete" onclick="confirmDeleteRevenue('${r.id}')" title="حذف">🗑️</button></td></tr>`).join('');}
 }
 
 function confirmDeleteRevenue(id){
@@ -6067,10 +6067,10 @@ function exportRevenueToExcel() {
     }).sort((a,b) => parseDateValue(b.date) - parseDateValue(a.date));
 
     const data = [
-        ['مسلسل', 'التاريخ', 'نوع التدفق', 'المناقصة / المشروع', 'رقم المستخلص', 'المرجع', 'المبلغ (ج.م)']
+        ['مسلسل', 'تاريخ الصرف', 'رقم المناقصة', 'رقم المستخلص', 'الرقم المرجعي', 'نوع التدفق', 'المبلغ المستلم (ج.م)']
     ];
     fil.forEach((r, i) => {
-        data.push([i + 1, (r.date || '').replace(/-/g, '/'), r.flowType || '-', r.tender || '-', r.extractNo || '-', r.ref || '-', r.amount || 0]);
+        data.push([i + 1, formatDateDMY(r.date), r.tender || '-', r.extractNo || '-', r.ref || '-', r.flowType || '-', r.amount || 0]);
     });
     if(fil.length > 0) {
         const lastRow = fil.length + 1;
