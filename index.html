@@ -4284,11 +4284,7 @@ function printSupExtract(){
     </div>`;
 
     const _supTitle = _cleanFileName(ex.supplier || 'مستخلص مورد');
-    const w=window.open('','_blank');
-    if(!w){ printHTMLContent(html, _supTitle, 'landscape', true); return; }
-    w.document.write(`<!DOCTYPE html><html dir="rtl"><head><meta charset="UTF-8"><title>${_supTitle}</title><style>body{margin:0;padding:10px;}@media print{body{padding:0;}}</style></head><body>${html}</body></html>`);
-    w.document.close();
-    setTimeout(()=>{ try{ w.document.title=_supTitle; w.focus(); }catch(e){} w.print(); },500);
+    printHTMLContent(html, _supTitle, 'landscape', true);
 }
 
 
@@ -5461,154 +5457,8 @@ function printStockCard() {
         </table>
     </div>`;
 
-    const w=window.open('','_blank','width=1100,height=700');
     const cardFileTitle = _cleanFileName(prod.supplier ? (prod.supplier + ' - ' + prod.productName) : prod.productName);
-    w.document.write(`<html dir="rtl"><head><title>${cardFileTitle}</title><style>@page{size:landscape;margin:4mm 6mm 4mm 6mm}@media print{body{margin:0;-webkit-print-color-adjust:exact;font-family:'Cairo',sans-serif;}table{width:100%!important;border-collapse:collapse;page-break-inside:auto;margin-top:4px!important;margin-bottom:4px!important;}tr{page-break-inside:avoid;page-break-after:auto;}thead{display:table-header-group;}tfoot{display:table-footer-group;}th{padding:3px 5px!important;font-size:10px!important;font-weight:700!important;background:#e0e0e0!important;border:1px solid #888!important;}td{padding:2.5px 4px!important;font-size:9px!important;border:1px solid #bbb!important;line-height:1.15!important;}}
-/* Guarantee 100% perfect column alignment between TH headers and TD inputs */
-.data-table.extract-table th {
-    text-align: center !important;
-    vertical-align: middle !important;
-    padding: 8px 4px !important;
-    font-size: 0.85rem !important;
-    white-space: nowrap !important;
-}
-.data-table.extract-table td {
-    text-align: center !important;
-    vertical-align: middle !important;
-    padding: 4px !important;
-}
-.data-table.extract-table td input {
-    text-align: center !important;
-}
-
-
-/* Proportional, perfectly aligned extract table layout */
-.data-table.extract-table {
-    width: 100% !important;
-    table-layout: auto !important;
-    border-collapse: collapse !important;
-}
-.data-table.extract-table th {
-    text-align: center !important;
-    vertical-align: middle !important;
-    padding: 10px 4px !important;
-    font-size: 0.85rem !important;
-    font-weight: 700 !important;
-    white-space: nowrap !important;
-}
-.data-table.extract-table td {
-    text-align: center !important;
-    vertical-align: middle !important;
-    padding: 4px 3px !important;
-}
-.data-table.extract-table td input.extract-input,
-.data-table.extract-table td select.extract-select {
-    width: 100% !important;
-    box-sizing: border-box !important;
-    text-align: center !important;
-    margin: 0 !important;
-    padding: 5px 4px !important;
-    height: 34px !important;
-}
-.data-table.extract-table td.amount-cell {
-    text-align: center !important;
-    font-weight: 700 !important;
-}
-
-
-/* Mandatory table-layout: fixed for 100% pixel-perfect column alignment between TH and TD */
-.data-table.extract-table {
-    width: 100% !important;
-    table-layout: fixed !important;
-    border-collapse: collapse !important;
-}
-.data-table.extract-table th {
-    text-align: center !important;
-    vertical-align: middle !important;
-    padding: 8px 4px !important;
-    font-size: 0.85rem !important;
-    font-weight: 700 !important;
-    white-space: nowrap !important;
-    overflow: hidden !important;
-    text-overflow: ellipsis !important;
-}
-.data-table.extract-table td {
-    text-align: center !important;
-    vertical-align: middle !important;
-    padding: 4px 2px !important;
-    overflow: hidden !important;
-}
-.data-table.extract-table td input.extract-input,
-.data-table.extract-table td select.extract-select {
-    width: 100% !important;
-    box-sizing: border-box !important;
-    text-align: center !important;
-    margin: 0 !important;
-    padding: 4px 2px !important;
-    height: 34px !important;
-    font-size: 0.85rem !important;
-}
-.data-table.extract-table td.amount-cell {
-    text-align: center !important;
-    font-weight: 700 !important;
-    font-size: 0.85rem !important;
-}
-
-
-/* Compact & perfectly centered extract table layout without giant gaps */
-.data-table.extract-table {
-    width: auto !important;
-    max-width: 100% !important;
-    margin: 0 auto !important;
-    table-layout: fixed !important;
-    border-collapse: collapse !important;
-}
-.data-table.extract-table th {
-    text-align: center !important;
-    vertical-align: middle !important;
-    padding: 8px 4px !important;
-    font-size: 0.82rem !important;
-    font-weight: 700 !important;
-    white-space: nowrap !important;
-}
-.data-table.extract-table td {
-    text-align: center !important;
-    vertical-align: middle !important;
-    padding: 3px 2px !important;
-}
-.data-table.extract-table td input.extract-input,
-.data-table.extract-table td select.extract-select {
-    width: 100% !important;
-    box-sizing: border-box !important;
-    text-align: center !important;
-    margin: 0 auto !important;
-    padding: 4px 2px !important;
-    height: 32px !important;
-    font-size: 0.82rem !important;
-}
-.data-table.extract-table td.amount-cell {
-    text-align: center !important;
-    font-weight: 700 !important;
-    font-size: 0.85rem !important;
-}
-
-</style></head><body>${html}<script>setTimeout(()=>window.print(),500)<\/script>
-<script>setTimeout(()=>window.print(),500)<\/script><script>
-// EXPLICIT GLOBAL WINDOW BINDINGS FOR ALL PDF BUTTONS
-if (typeof saveExtractPDF !== 'undefined') window.saveExtractPDF = saveExtractPDF;
-if (typeof saveSupExtractPDF !== 'undefined') window.saveSupExtractPDF = saveSupExtractPDF;
-if (typeof savePaymentsPDF !== 'undefined') window.savePaymentsPDF = savePaymentsPDF;
-if (typeof saveExpensesPDF !== 'undefined') window.saveExpensesPDF = saveExpensesPDF;
-if (typeof saveRevenuePDF !== 'undefined') window.saveRevenuePDF = saveRevenuePDF;
-if (typeof saveBalancesPDF !== 'undefined') window.saveBalancesPDF = saveBalancesPDF;
-if (typeof saveStockCardPDF !== 'undefined') window.saveStockCardPDF = saveStockCardPDF;
-<\/script>
-
-
-    
-
-</body></html>`);
-    w.document.close();
+    printHTMLContent(html, cardFileTitle, 'landscape', true);
 }
 
 function saveStockCardPDF(){
