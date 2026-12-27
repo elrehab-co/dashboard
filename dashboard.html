@@ -666,7 +666,7 @@ function doLogin(){
             <div class="filters-bar">
                 <select class="select-input" id="statementItem"><option value="">اختر البند...</option></select>
                 <select class="select-input" id="statementContractor" disabled><option value="">اختر البند أولاً...</option></select>
-                <button class="btn btn-primary btn-sm" id="printStatement" style="display:none;" onclick="window.print()">🖨️ طباعة</button>
+                <button class="btn btn-primary btn-sm" id="printStatement" style="display:none;" onclick="printStatementDoc()">🖨️ طباعة</button>
                 <button class="btn btn-ghost btn-sm" id="pdfStatement" style="display:none;" onclick="saveStatementPDF()">📄 Save As PDF</button>
                 <button class="btn btn-ghost btn-sm" id="excelStatement" style="display:none;" onclick="exportStatementToExcel()">📊 Save As Excel</button>
             </div>
@@ -2821,15 +2821,22 @@ function viewStatement(item,ctr){
     },50);
 }
 
+function printStatementDoc(){
+    const ctr = gv('statementContractor');
+    _setPrintDocTitle(ctr || 'كشف حساب', window);
+    window.print();
+}
+window.printStatementDoc = printStatementDoc;
+
 function saveStatementPDF(){
     const item=gv('statementItem'),ctr=gv('statementContractor');
     if(!item||!ctr)return;
-    const title=`كشف حساب - ${ctr} (${item})`;
     const content=gi('statementContent');
     if(!content)return;
     if(typeof printHTMLContent==='function'){
-        printHTMLContent(content.innerHTML, title);
+        printHTMLContent(content.innerHTML, ctr, 'portrait', true);
     } else {
+        _setPrintDocTitle(ctr, window);
         window.print();
     }
 }
@@ -2975,7 +2982,9 @@ function buildPaymentsPrintHTML(){
 
 function printPayments(){
     const res = buildPaymentsPrintHTML();
-    printHTMLContent(res.html, res.title);
+    const ctrF = gv('paymentContractorFilter') || '';
+    if (ctrF) printHTMLContent(res.html, ctrF, 'landscape', true);
+    else printHTMLContent(res.html, res.title);
 }
 
 function savePaymentsPDF(){
@@ -3025,7 +3034,35 @@ function onPaymentItemFilterChange(){
 // ========================================
 // SEAMLESS PRINT & PRINT PREVIEW ENGINE
 // ========================================
-function printHTMLContent(html, documentTitle, orientation) {
+function _cleanFileName(s) {
+    return String(s || '').replace(/[\\/:*?"<>|]+/g, ' - ').replace(/\s+/g, ' ').trim() || 'ملف';
+}
+function _setPrintDocTitle(title, winRef) {
+    const clean = _cleanFileName(title);
+    document.title = clean;
+    let restored = false;
+    const restore = () => {
+        if (restored) return;
+        restored = true;
+        document.title = (typeof getCurrentSite === 'function' ? getCurrentSite().name : 'التوسعات الجنوبيه') + ' - لوحة التحكم';
+        window.removeEventListener('afterprint', restore);
+        window.removeEventListener('pointerdown', restore, true);
+        window.removeEventListener('keydown', restore, true);
+    };
+    window.addEventListener('afterprint', restore, { once: true });
+    if (winRef && winRef !== window) {
+        try { winRef.addEventListener('afterprint', restore, { once: true }); } catch(e) {}
+    }
+    setTimeout(() => {
+        window.addEventListener('pointerdown', restore, { once: true, capture: true });
+        window.addEventListener('keydown', restore, { once: true, capture: true });
+    }, 800);
+    return clean;
+}
+window._cleanFileName = _cleanFileName;
+window._setPrintDocTitle = _setPrintDocTitle;
+
+function printHTMLContent(html, documentTitle, orientation, exactTitle) {
     let oldFrame = document.getElementById('seamlessPrintIframe');
     if (oldFrame && oldFrame.parentNode) oldFrame.parentNode.removeChild(oldFrame);
 
@@ -3044,8 +3081,9 @@ function printHTMLContent(html, documentTitle, orientation) {
 
     const doc = iframe.contentWindow.document;
     doc.open();
-    var _siteTag = (typeof getCurrentSite === 'function') ? getCurrentSite().shortName : '';
-    var _docTitle = (documentTitle || 'طباعة') + (_siteTag && String(documentTitle || '').indexOf(_siteTag) < 0 ? ' - ' + _siteTag : '');
+    var _siteTag = (!exactTitle && typeof getCurrentSite === 'function') ? getCurrentSite().shortName : '';
+    var _rawTitle = (documentTitle || 'طباعة') + (_siteTag && String(documentTitle || '').indexOf(_siteTag) < 0 ? ' - ' + _siteTag : '');
+    var _docTitle = _cleanFileName(_rawTitle);
     doc.write(`<!DOCTYPE html><html dir="rtl"><head><title>${_docTitle}</title><style>@page{size:${orientation||'landscape'};margin:4mm 6mm 4mm 6mm}@media print{body{margin:0;-webkit-print-color-adjust:exact;font-family:'Cairo',sans-serif;}table{width:100%!important;border-collapse:collapse;page-break-inside:auto;margin-top:4px!important;margin-bottom:4px!important;}tr{page-break-inside:avoid;page-break-after:auto;}thead{display:table-header-group;}tfoot{display:table-footer-group;}th{padding:3px 5px!important;font-size:10px!important;font-weight:700!important;background:#e0e0e0!important;border:1px solid #888!important;}td{padding:2.5px 4px!important;font-size:9px!important;border:1px solid #bbb!important;line-height:1.15!important;}}
 /* STRICT MODAL HIDDEN RULES */
 .modal {
@@ -3216,6 +3254,7 @@ if (typeof saveStockCardPDF !== 'undefined') window.saveStockCardPDF = saveStock
         if (printed) return;
         printed = true;
         try {
+            _setPrintDocTitle(_docTitle, iframe.contentWindow);
             iframe.contentWindow.focus();
             iframe.contentWindow.print();
         } catch (e) {
@@ -3701,8 +3740,8 @@ function printExtract(){
     /* Ask user for orientation */
     var orientChoice = prompt('اختر اتجاه الصفحة:\n1 = Portrait (عمودي)\n2 = Landscape (أفقي)', '1');
     var orient = (orientChoice === '2') ? 'landscape' : 'portrait';
-    var pdfTitle = `مستخلص رقم ${ex.number} - ${ex.contractor} - ${ex.item}`;
-    printHTMLContent(html, pdfTitle, orient);
+    var pdfTitle = ex.contractor || ('مستخلص رقم ' + ex.number);
+    printHTMLContent(html, pdfTitle, orient, true);
 }
 
 // ========================================
@@ -4244,10 +4283,12 @@ function printSupExtract(){
         </div>
     </div>`;
 
+    const _supTitle = _cleanFileName(ex.supplier || 'مستخلص مورد');
     const w=window.open('','_blank');
-    w.document.write(`<!DOCTYPE html><html dir="rtl"><head><meta charset="UTF-8"><title>مستخلص مورد ${ex.supplier}</title><style>body{margin:0;padding:10px;}@media print{body{padding:0;}}</style></head><body>${html}</body></html>`);
+    if(!w){ printHTMLContent(html, _supTitle, 'landscape', true); return; }
+    w.document.write(`<!DOCTYPE html><html dir="rtl"><head><meta charset="UTF-8"><title>${_supTitle}</title><style>body{margin:0;padding:10px;}@media print{body{padding:0;}}</style></head><body>${html}</body></html>`);
     w.document.close();
-    setTimeout(()=>w.print(),500);
+    setTimeout(()=>{ try{ w.document.title=_supTitle; w.focus(); }catch(e){} w.print(); },500);
 }
 
 
@@ -5421,7 +5462,8 @@ function printStockCard() {
     </div>`;
 
     const w=window.open('','_blank','width=1100,height=700');
-    w.document.write(`<html dir="rtl"><head><title>كارت صنف - ${prod.productName}</title><style>@page{size:landscape;margin:4mm 6mm 4mm 6mm}@media print{body{margin:0;-webkit-print-color-adjust:exact;font-family:'Cairo',sans-serif;}table{width:100%!important;border-collapse:collapse;page-break-inside:auto;margin-top:4px!important;margin-bottom:4px!important;}tr{page-break-inside:avoid;page-break-after:auto;}thead{display:table-header-group;}tfoot{display:table-footer-group;}th{padding:3px 5px!important;font-size:10px!important;font-weight:700!important;background:#e0e0e0!important;border:1px solid #888!important;}td{padding:2.5px 4px!important;font-size:9px!important;border:1px solid #bbb!important;line-height:1.15!important;}}
+    const cardFileTitle = _cleanFileName(prod.supplier ? (prod.supplier + ' - ' + prod.productName) : prod.productName);
+    w.document.write(`<html dir="rtl"><head><title>${cardFileTitle}</title><style>@page{size:landscape;margin:4mm 6mm 4mm 6mm}@media print{body{margin:0;-webkit-print-color-adjust:exact;font-family:'Cairo',sans-serif;}table{width:100%!important;border-collapse:collapse;page-break-inside:auto;margin-top:4px!important;margin-bottom:4px!important;}tr{page-break-inside:avoid;page-break-after:auto;}thead{display:table-header-group;}tfoot{display:table-footer-group;}th{padding:3px 5px!important;font-size:10px!important;font-weight:700!important;background:#e0e0e0!important;border:1px solid #888!important;}td{padding:2.5px 4px!important;font-size:9px!important;border:1px solid #bbb!important;line-height:1.15!important;}}
 /* Guarantee 100% perfect column alignment between TH headers and TD inputs */
 .data-table.extract-table th {
     text-align: center !important;
@@ -5634,7 +5676,7 @@ function saveStockCardPDF(){
     document.body.appendChild(container);
     html2pdf().set({
         margin:5,
-        filename:`كارت_صنف_${prod.productName}.pdf`,
+        filename:_cleanFileName(prod.supplier ? (prod.supplier + ' - ' + prod.productName) : prod.productName) + '.pdf',
         image:{type:'jpeg',quality:0.98},
         html2canvas:{scale:2,useCORS:true,scrollY:0},
         jsPDF:{unit:'mm',format:'a4',orientation:'landscape'}
@@ -5940,7 +5982,7 @@ function _withLib(name, globalName, fn, self, args){
     return true;
 }
 
-function saveHelperExcel(aoaData, fileName) {
+function saveHelperExcel(aoaData, fileName, exactName) {
     if (_withLib('xlsx', 'XLSX', saveHelperExcel, this, arguments)) return;
     if(typeof XLSX === 'undefined') {
         showToast('⚠️ مكتبة إكسيل غير متوفرة', 'error');
@@ -5949,8 +5991,9 @@ function saveHelperExcel(aoaData, fileName) {
     const ws = XLSX.utils.aoa_to_sheet(aoaData);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Sheet1");
-    const _siteTag = (typeof getCurrentSite === 'function') ? getCurrentSite().shortName.replace(/\s+/g, '_') : '';
-    const _finalName = (fileName || 'export') + (_siteTag && String(fileName || '').indexOf(_siteTag) < 0 ? '_' + _siteTag : '');
+    const _siteTag = (!exactName && typeof getCurrentSite === 'function') ? getCurrentSite().shortName.replace(/\s+/g, '_') : '';
+    const _rawName = (fileName || 'export') + (_siteTag && String(fileName || '').indexOf(_siteTag) < 0 ? '_' + _siteTag : '');
+    const _finalName = _cleanFileName(_rawName);
     XLSX.writeFile(wb, _finalName + ".xlsx");
     showToast(`✅ تم تصدير الملف "${_finalName}.xlsx" بنجاح بالمعادلات الحسابية`, 'success');
 }
@@ -6028,7 +6071,8 @@ function exportPaymentsToExcel() {
         const lastRow = fil.length + 1;
         data.push(['إجمالي المدفوعات', '', '', { f: `SUM(D2:D${lastRow})` }, '', '', '']);
     }
-    saveHelperExcel(data, 'سجل_الدفعات');
+    if (ctrF) saveHelperExcel(data, ctrF, true);
+    else saveHelperExcel(data, 'سجل_الدفعات');
 }
 
 function exportExpensesToExcel() {
@@ -6099,7 +6143,7 @@ function exportStatementToExcel() {
         data.push(['إجمالي المسدد', '', '', '', { f: `SUM(E3:E${lastRow})` }]);
     }
 
-    saveHelperExcel(data, `كشف_حساب_${contractor}_${item}`);
+    saveHelperExcel(data, contractor, true);
 }
 
 function exportExtractToExcel() {
@@ -6148,7 +6192,7 @@ function exportExtractToExcel() {
         ]);
     }
 
-    saveHelperExcel(data, `مستخلص_مقاول_${ex.contractor}_رقم_${ex.number}`);
+    saveHelperExcel(data, ex.contractor || ('مستخلص_' + ex.number), true);
 }
 
 function exportSupExtractToExcel() {
@@ -6216,7 +6260,7 @@ function exportSupExtractToExcel() {
         }
     }
 
-    saveHelperExcel(data, `مستخلص_مورد_${ex.supplier}_${ex.item}_رقم_${ex.number}`);
+    saveHelperExcel(data, ex.supplier || ('مستخلص_مورد_' + ex.number), true);
 }
 
 function exportInventoryToExcel() {
@@ -6249,7 +6293,8 @@ function exportInventoryToExcel() {
         data.push(['الرصيد المتبقي للصنف', '', '', { f: `D${lastRow + 1}-E${lastRow + 1}` }, '', '', '', '']);
     }
 
-    saveHelperExcel(data, `كارت_مخزون_${prod.productName}`);
+    const cardFileTitle = _cleanFileName(prod.supplier ? (prod.supplier + ' - ' + prod.productName) : prod.productName);
+    saveHelperExcel(data, cardFileTitle, true);
 }
 
 if (typeof exportOverviewToExcel !== 'undefined') window.exportOverviewToExcel = exportOverviewToExcel;
