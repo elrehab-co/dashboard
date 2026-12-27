@@ -3493,7 +3493,7 @@ function renderExtract(){
         const rowTotal=gross-(r.deductions||0);
         return `<tr>
         <td>${toAr(i+1)}</td>
-        <td><input type="text" class="extract-input filter-date" placeholder="YYYY/MM/DD" value="${(r.rowDate||'').replace(/-/g, '/')}" onchange="updateExtractRow(${origIdx},'rowDate',this.value)"></td>
+        <td><input type="text" class="extract-input filter-date" placeholder="DD/MM/YYYY" style="text-align:center;" value="${formatDateDMY(r.rowDate||r.date)}" onchange="updateExtractRow(${origIdx},'rowDate',this.value)"></td>
         <td><input type="text" class="extract-input" value="${r.buildingNo||''}" onchange="updateExtractRow(${origIdx},'buildingNo',this.value)"></td>
         <td><input type="text" class="extract-input wide" value="${r.description||''}" onchange="updateExtractRow(${origIdx},'description',this.value)"></td>
         <td><select class="extract-select" onchange="updateExtractRow(${origIdx},'unit',this.value)">${UNITS.map(u=>`<option${r.unit===u?' selected':''}>${u}</option>`).join('')}</select></td>
@@ -3527,7 +3527,7 @@ function calcExtractTotals(ex){
 async function addExtractRow(){
     if (typeof isReadOnly === 'function' && isReadOnly()) return;
     const ex=extracts.find(x=>String(x.id)===String(currentExtractId));if(!ex)return;
-    ex.rows.push({rowDate:today(),buildingNo:'',description:'',type:'تنفيذ',unit:'م²',price:0,itemPct:100,prevQty:0,currentQty:0,disbursementPct:100,deductions:0});
+    ex.rows.push({rowDate:formatDateDMY(today()),buildingNo:'',description:'',type:'تنفيذ',unit:'م²',price:0,itemPct:100,prevQty:0,currentQty:0,disbursementPct:100,deductions:0});
     renderExtract();
     saveToCache();
     saveToServer();
@@ -3535,6 +3535,7 @@ async function addExtractRow(){
 function updateExtractRow(idx,field,val){
     if (typeof isReadOnly === 'function' && isReadOnly()) return;
     const ex=extracts.find(x=>String(x.id)===String(currentExtractId));if(!ex||!ex.rows[idx])return;
+    if(field==='rowDate' && val) val = formatDateDMY(val);
     ex.rows[idx][field]=val;
     
     // If date changed, re-render to re-sort rows by date
@@ -3973,7 +3974,7 @@ function renderSupExtract(){
             const rowTotal = (r.qty||0)*(r.price||0);
             return `<tr>
                 <td style="text-align:center; font-weight:600;">${toAr(i+1)}</td>
-                <td><input type="text" class="extract-input filter-date" placeholder="YYYY/MM/DD" style="text-align:center;" value="${formatDateDMY(r.rowDate||r.date)}" onchange="updateSupExtractRow(${origIdx},'rowDate',this.value)"></td>
+                <td><input type="text" class="extract-input filter-date" placeholder="DD/MM/YYYY" style="text-align:center;" value="${formatDateDMY(r.rowDate||r.date)}" onchange="updateSupExtractRow(${origIdx},'rowDate',this.value)"></td>
                 <td><input type="text" class="extract-input" placeholder="العنصر" style="text-align:center;" value="${r.element||r.description||''}" onchange="updateSupExtractRow(${origIdx},'element',this.value)"></td>
                 <td><input type="text" class="extract-input" placeholder="المحتوى" style="text-align:center;" value="${r.content||''}" onchange="updateSupExtractRow(${origIdx},'content',this.value)"></td>
                 <td><input type="text" class="extract-input" placeholder="الجهد" style="text-align:center;" value="${r.strength||''}" onchange="updateSupExtractRow(${origIdx},'strength',this.value)"></td>
@@ -3987,7 +3988,7 @@ function renderSupExtract(){
             const rowTotal = (r.qty||0)*(r.price||0)-(r.discounts||0);
             return `<tr>
                 <td style="text-align:center; font-weight:600;">${toAr(i+1)}</td>
-                <td><input type="text" class="extract-input filter-date" placeholder="YYYY/MM/DD" style="text-align:center;" value="${formatDateDMY(r.rowDate||r.date)}" onchange="updateSupExtractRow(${origIdx},'rowDate',this.value)"></td>
+                <td><input type="text" class="extract-input filter-date" placeholder="DD/MM/YYYY" style="text-align:center;" value="${formatDateDMY(r.rowDate||r.date)}" onchange="updateSupExtractRow(${origIdx},'rowDate',this.value)"></td>
                 <td><input type="text" class="extract-input" placeholder="كود الصنف" style="text-align:center;" value="${r.productCode||r.code||''}" onchange="updateSupExtractRow(${origIdx},'productCode',this.value)"></td>
                 <td><input type="text" class="extract-input" placeholder="بيان المادة / الصنف" style="text-align:center;" value="${r.description||''}" onchange="updateSupExtractRow(${origIdx},'description',this.value)"></td>
                 <td><select class="extract-select" style="text-align:center; text-align-last:center; padding:5px 8px;" onchange="updateSupExtractRow(${origIdx},'unit',this.value)">${SUPPLY_UNITS.map(u=>`<option${r.unit===u?' selected':''}>${u}</option>`).join('')}</select></td>
@@ -4028,9 +4029,9 @@ function addSupExtractRow(){
     if(!ex.rows) ex.rows = [];
     const isReadyMix = isReadyMixItem(ex.item);
     if(isReadyMix) {
-        ex.rows.push({ rowDate: today(), productCode: '', element: '', content: '', strength: '', supplierQty: 0, qty: 0, price: 0 });
+        ex.rows.push({ rowDate: formatDateDMY(today()), productCode: '', element: '', content: '', strength: '', supplierQty: 0, qty: 0, price: 0 });
     } else {
-        ex.rows.push({ rowDate: today(), productCode: '', description: '', unit: 'عدد', invoiceNo: '', qty: 0, price: 0, discounts: 0 });
+        ex.rows.push({ rowDate: formatDateDMY(today()), productCode: '', description: '', unit: 'عدد', invoiceNo: '', qty: 0, price: 0, discounts: 0 });
     }
     saveToCache();
     saveToServer();
@@ -6107,7 +6108,7 @@ function exportExtractToExcel() {
         const item = gv('extractItemSelect'), ctr = gv('extractContractorSelect');
         const cExtracts = extracts.filter(x => x.contractor === ctr && x.item === item).sort((a,b) => a.number - b.number);
         const allRows = [];
-        cExtracts.forEach(x => { (x.rows || []).forEach(r => allRows.push({ ...r, rowDate: (r.rowDate || '').replace(/-/g, '/') })); });
+        cExtracts.forEach(x => { (x.rows || []).forEach(r => allRows.push({ ...r, rowDate: formatDateDMY(r.rowDate || r.date) })); });
         ex = { number: 'مجمع', contractor: ctr, item: item, date: today(), notes: 'مستخلص مجمع', rows: allRows };
     } else {
         ex = extracts.find(x => String(x.id) === String(currentExtractId));
@@ -6123,7 +6124,7 @@ function exportExtractToExcel() {
         const rowNum = i + 3; // Excel row index (1-based, 2 header rows)
         data.push([
             i + 1,
-            (r.rowDate || '').replace(/-/g, '/'),
+            formatDateDMY(r.rowDate || r.date),
             r.buildingNo || '-',
             r.description || '-',
             r.unit || '-',
