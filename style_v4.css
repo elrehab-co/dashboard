@@ -1493,3 +1493,78 @@ body {
   font-weight: 500;
   background: #fafafa;
 }
+
+/* Site Switcher (10 عمارات / 8 عمارات) */
+.site-switcher {
+  margin: 10px 0 6px;
+  padding: 6px;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+}
+.site-switcher-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #64748b;
+  margin-bottom: 5px;
+  text-align: center;
+}
+.site-switcher-btns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+.site-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: #475569;
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 7px 6px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+.site-btn:hover {
+  background: rgba(79, 70, 229, 0.08);
+  color: #312e81;
+}
+.site-btn.active {
+  background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%);
+  color: #fff;
+  box-shadow: 0 3px 10px rgba(79, 70, 229, 0.28);
+}
+.mobile-site-pill {
+  border: 1px solid rgba(79, 70, 229, 0.25);
+  background: rgba(79, 70, 229, 0.1);
+  color: #4338ca;
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 20px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+/* Distinct emerald accent when working inside 8 عمارات so the two sites never look identical */
+body.site-tawseat8 .site-btn.active {
+  background: linear-gradient(135deg, #0d9488 0%, #059669 100%);
+  box-shadow: 0 3px 10px rgba(5, 150, 105, 0.3);
+}
+body.site-tawseat8 .project-badge,
+body.site-tawseat8 .mobile-site-pill {
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(5, 150, 105, 0.38);
+  color: #065f46;
+  font-weight: 700;
+}
+body.site-tawseat8 .sidebar .project-name {
+  color: #047857;
+  font-weight: 700;
+}
+@media print {
+  .site-switcher, .mobile-site-pill { display: none !important; }
+}
