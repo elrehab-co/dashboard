@@ -3084,7 +3084,7 @@ function printHTMLContent(html, documentTitle, orientation, exactTitle) {
     var _siteTag = (!exactTitle && typeof getCurrentSite === 'function') ? getCurrentSite().shortName : '';
     var _rawTitle = (documentTitle || 'طباعة') + (_siteTag && String(documentTitle || '').indexOf(_siteTag) < 0 ? ' - ' + _siteTag : '');
     var _docTitle = _cleanFileName(_rawTitle);
-    doc.write(`<!DOCTYPE html><html dir="rtl"><head><title>${_docTitle}</title><style>@page{size:${orientation||'landscape'};margin:4mm 6mm 4mm 6mm}@media print{body{margin:0;-webkit-print-color-adjust:exact;font-family:'Cairo',sans-serif;}table{width:100%!important;border-collapse:collapse;page-break-inside:auto;margin-top:4px!important;margin-bottom:4px!important;}tr{page-break-inside:avoid;page-break-after:auto;}thead{display:table-header-group;}tfoot{display:table-footer-group;}th{padding:3px 5px!important;font-size:10px!important;font-weight:700!important;background:#e0e0e0!important;border:1px solid #888!important;}td{padding:2.5px 4px!important;font-size:9px!important;border:1px solid #bbb!important;line-height:1.15!important;}}
+    doc.write(`<!DOCTYPE html><html dir="rtl"><head><title>${_docTitle}</title><style>@page{margin:4mm 6mm 4mm 6mm}@media print{body{margin:0;-webkit-print-color-adjust:exact;font-family:'Cairo',sans-serif;}table{width:100%!important;border-collapse:collapse;page-break-inside:auto;margin-top:4px!important;margin-bottom:4px!important;}tr{page-break-inside:avoid;page-break-after:auto;}thead{display:table-header-group;}tfoot{display:table-footer-group;}th{padding:3px 5px!important;font-size:10px!important;font-weight:700!important;background:#e0e0e0!important;border:1px solid #888!important;}td{padding:2.5px 4px!important;font-size:9px!important;border:1px solid #bbb!important;line-height:1.15!important;}}
 /* STRICT MODAL HIDDEN RULES */
 .modal {
     display: none !important;
@@ -3737,11 +3737,8 @@ function printExtract(){
             </table>
         </div>
     </div>`;
-    /* Ask user for orientation */
-    var orientChoice = prompt('اختر اتجاه الصفحة:\n1 = Portrait (عمودي)\n2 = Landscape (أفقي)', '1');
-    var orient = (orientChoice === '2') ? 'landscape' : 'portrait';
     var pdfTitle = ex.contractor || ('مستخلص رقم ' + ex.number);
-    printHTMLContent(html, pdfTitle, orient, true);
+    printHTMLContent(html, pdfTitle, null, true);
 }
 
 // ========================================
