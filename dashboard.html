@@ -36,7 +36,7 @@
             <input type="password" id="loginPass" placeholder="&#1571;&#1583;&#1582;&#1604; &#1603;&#1604;&#1605;&#1577; &#1575;&#1604;&#1605;&#1585;&#1608;&#1585;" style="width:100%;padding:14px 16px;border:1px solid rgba(255,255,255,0.15);border-radius:12px;background:rgba(255,255,255,0.08);color:#fff;font-size:15px;font-family:inherit;outline:none;box-sizing:border-box;transition:border 0.3s;" onfocus="this.style.borderColor='#e94560'" onblur="this.style.borderColor='rgba(255,255,255,0.15)'" onkeydown="if(event.key==='Enter')doLogin()">
         </div>
         <div id="loginError" style="color:#ff6b6b;font-size:13px;margin-bottom:12px;display:none;">&#9888;&#65039; &#1575;&#1587;&#1605; &#1575;&#1604;&#1605;&#1587;&#1578;&#1582;&#1583;&#1605; &#1571;&#1608; &#1603;&#1604;&#1605;&#1577; &#1575;&#1604;&#1605;&#1585;&#1608;&#1585; &#1594;&#1610;&#1585; &#1589;&#1581;&#1610;&#1581;&#1577;</div>
-        <button onclick="doLogin()" style="width:100%;padding:14px;border:none;border-radius:12px;background:linear-gradient(135deg,#e94560,#c23152);color:#fff;font-size:16px;font-weight:700;font-family:inherit;cursor:pointer;transition:transform 0.2s,box-shadow 0.2s;box-shadow:0 4px 15px rgba(233,69,96,0.4);" onmouseover="this.style.transform='translateY(-2px)';this.style.boxShadow='0 6px 20px rgba(233,69,96,0.5)'" onmouseout="this.style.transform='translateY(0)';this.style.boxShadow='0 4px 15px rgba(233,69,96,0.4)'">&#1583;&#1582;&#1608;&#1604; &#128640;</button>
+        <button id="loginBtn" onclick="doLogin()" style="width:100%;padding:14px;border:none;border-radius:12px;background:linear-gradient(135deg,#e94560,#c23152);color:#fff;font-size:16px;font-weight:700;font-family:inherit;cursor:pointer;transition:transform 0.2s,box-shadow 0.2s;box-shadow:0 4px 15px rgba(233,69,96,0.4);" onmouseover="this.style.transform='translateY(-2px)';this.style.boxShadow='0 6px 20px rgba(233,69,96,0.5)'" onmouseout="this.style.transform='translateY(0)';this.style.boxShadow='0 4px 15px rgba(233,69,96,0.4)'">&#1583;&#1582;&#1608;&#1604; &#128640;</button>
     </div>
 </div>
 <script>
@@ -44,28 +44,49 @@ function doLogin(){
     var u=document.getElementById('loginUser').value.trim();
     var p=document.getElementById('loginPass').value;
     var err=document.getElementById('loginError');
-    var fail=function(msg){ err.textContent=msg||'⚠️ اسم المستخدم أو كلمة المرور غير صحيحة'; err.style.display='block'; document.getElementById('loginPass').value=''; document.getElementById('loginPass').focus(); };
-    if (typeof AUTH_ENABLED !== 'undefined' && AUTH_ENABLED) {
-        var email = u.indexOf('@') > -1 ? u : (u + '@' + AUTH_EMAIL_DOMAIN);
-        err.style.display='none';
-        firebase.auth().setPersistence(firebase.auth.Auth.Persistence.SESSION)
-            .then(function(){ return firebase.auth().signInWithEmailAndPassword(email, p); })
-            .then(function(){ sessionStorage.setItem('dashAuth','1'); document.getElementById('loginOverlay').style.display='none'; })
-            .catch(function(e){
-                var code = (e && e.code) || '';
-                if (code.indexOf('network') > -1) fail('⚠️ لا يوجد اتصال بالإنترنت');
-                else if (code.indexOf('too-many-requests') > -1) fail('⚠️ محاولات كثيرة — استنى دقيقة وجرب تاني');
-                else fail();
-            });
+    var btn=document.getElementById('loginBtn');
+    var setBusy=function(busy){
+        if(!btn) return;
+        btn.disabled = !!busy;
+        btn.style.opacity = busy ? '0.7' : '1';
+        btn.innerHTML = busy ? '&#9203; &#1580;&#1575;&#1585;&#1610; &#1575;&#1604;&#1578;&#1581;&#1602;&#1602;...' : '&#1583;&#1582;&#1608;&#1604; &#128640;';
+    };
+    var fail=function(msg){
+        setBusy(false);
+        err.textContent=msg||'⚠️ اسم المستخدم أو كلمة المرور غير صحيحة';
+        err.style.display='block';
+        document.getElementById('loginPass').value='';
+        document.getElementById('loginPass').focus();
+    };
+    if(!u || !p){
+        fail('⚠️ أدخل اسم المستخدم وكلمة المرور');
         return;
     }
-    /* temporary local check — used only until Firebase protection is configured (FIREBASE_API_KEY) */
-    if(u==='admin'&&p==='170995'){
-        sessionStorage.setItem('dashAuth','1');
-        document.getElementById('loginOverlay').style.display='none';
-    }else{
-        fail();
+    if(typeof firebase === 'undefined' || !firebase.auth){
+        fail('⚠️ تعذر الاتصال بخدمة الدخول — تأكد من اتصال الإنترنت');
+        return;
     }
+    var email = u.indexOf('@') > -1 ? u : (u + '@' + AUTH_EMAIL_DOMAIN);
+    err.style.display='none';
+    setBusy(true);
+    var auth = firebase.auth();
+    var doSignIn = function(){ return auth.signInWithEmailAndPassword(email, p); };
+    var flow = (typeof auth.setPersistence === 'function' && firebase.auth.Auth && firebase.auth.Auth.Persistence)
+        ? auth.setPersistence(firebase.auth.Auth.Persistence.SESSION).catch(function(){ /* fallback if session storage restricted */ }).then(doSignIn)
+        : doSignIn();
+    flow.then(function(){
+            sessionStorage.setItem('dashAuth','1');
+            setBusy(false);
+            document.getElementById('loginOverlay').style.display='none';
+        })
+        .catch(function(e){
+            var code = (e && e.code) || '';
+            if (code.indexOf('network') > -1) fail('⚠️ لا يوجد اتصال بالإنترنت');
+            else if (code.indexOf('too-many-requests') > -1) fail('⚠️ محاولات كثيرة — استنى دقيقة وجرب تاني');
+            else if (code.indexOf('operation-not-allowed') > -1) fail('⚠️ تسجيل الدخول بالإيميل غير مفعّل في Firebase');
+            else if (code.indexOf('user-disabled') > -1) fail('⚠️ هذا الحساب معطّل');
+            else fail();
+        });
 }
 (function(){
     if(sessionStorage.getItem('dashAuth')==='1'){
@@ -1412,7 +1433,7 @@ window._localSaveTimeout = null;
 // FIREBASE CONFIG + SECURITY (Firebase Auth)
 // ========================================
 // لتفعيل الحماية الحقيقية: ضع هنا Web API Key من (Firebase Console > Project settings > General)
-const FIREBASE_API_KEY = '';
+const FIREBASE_API_KEY = 'AIzaSyC418T82Hsob1b--lg2FAIn08iLYR8hRqc';
 const AUTH_EMAIL_DOMAIN = 'dashboard-77bb2.firebaseapp.com';
 const AUTH_ENABLED = !!FIREBASE_API_KEY;
 const DB_PATH = (typeof window !== 'undefined' && window.__DB_PATH_OVERRIDE__) ? window.__DB_PATH_OVERRIDE__ : 'data';
@@ -1830,7 +1851,7 @@ currentUser = USERS[0];
             if (u) { try { sessionStorage.setItem('dashAuth', '1'); } catch(e){} const lo = document.getElementById('loginOverlay'); if (lo) lo.style.display = 'none'; startDataSync(); }
             else { try { sessionStorage.removeItem('dashAuth'); } catch(e){} const lo = document.getElementById('loginOverlay'); if (lo) lo.style.display = 'flex'; }
         });
-    } catch(e) { console.warn('Auth init failed:', e); startDataSync(); }
+    } catch(e) { console.warn('Auth init failed:', e); showSyncStatus('error'); }
 })();
 // ========================================
 // SAVE ALL (manual button)
