@@ -1555,9 +1555,13 @@ async function _authQS(){
 }
 
 // ========================================
-// SYNC ENGINE: upload only what changed + live updates from other devices
+// SYNC ENGINE: multi-user conflict-free keyed storage + live updates
 // ========================================
-window._serverShadow = window._serverShadow || {};   // last known server state per key (array of canonical strings; null = unknown)
+const FLAT_KEYED = ['contractors', 'payments', 'expenses', 'revenue'];
+const NESTED_CHILD = { extracts: 'rows', supplierExtracts: 'rows', inventory: 'transactions' };
+const STRING_LIST_KEYS = ['items', 'supplyItemsList'];
+
+window._serverShadow = window._serverShadow || {};   // last known server state per key (typed shadow: strings / flat / nested)
 window._serverLoaded = false;
 window._serverMissing = window._serverMissing || {};
 window._syncGen = 0;
@@ -1582,51 +1586,435 @@ function _canon(v){
     for (const k of ks) { const s = _canon(v[k]); if (s === 'null' || s === '{}' || s === '[]') continue; out.push(JSON.stringify(k) + ':' + s); }
     return '{' + out.join(',') + '}';
 }
+
+/* Stable Firebase keys (non-enumerable _fk on all loaded/local objects; enumerable _rk on newly created child rows/txs) */
+function _setKey(obj, fk){
+    if (!obj || typeof obj !== 'object') return obj;
+    const s = String(fk);
+    if (obj._fk !== s) {
+        Object.defineProperty(obj, '_fk', { value: s, writable: true, configurable: true, enumerable: false });
+    }
+    return obj;
+}
+function _getKey(obj){
+    if (!obj || typeof obj !== 'object') return null;
+    if (obj._fk) return String(obj._fk);
+    if (obj._rk) return String(obj._rk);
+    return null;
+}
+function _newKey(prefix){
+    return (prefix || 'k_') + Date.now().toString(36).padStart(9, '0') + '_' + Math.random().toString(36).slice(2, 9);
+}
+function _ensureKey(obj, prefix, setRk){
+    let fk = _getKey(obj);
+    if (!fk) {
+        fk = _newKey(prefix);
+        _setKey(obj, fk);
+        if (setRk && obj && typeof obj === 'object') obj._rk = fk;
+    } else if (obj && typeof obj === 'object' && !obj._fk) {
+        _setKey(obj, fk);
+    }
+    return fk;
+}
+function _keySortTier(fk, val){
+    if (val && typeof val === 'object' && typeof val._ord === 'number' && isFinite(val._ord)) return [0, val._ord, fk];
+    if (/^\d+$/.test(fk)) return [1, parseInt(fk, 10), fk];
+    return [2, 0, fk];
+}
+function _sortKeyedEntries(entries){
+    return entries.slice().sort((a, b) => {
+        const ta = _keySortTier(a[0], a[1]);
+        const tb = _keySortTier(b[0], b[1]);
+        if (ta[0] !== tb[0]) return ta[0] - tb[0];
+        if (ta[0] === 0) {
+            if (ta[1] !== tb[1]) return ta[1] - tb[1];
+            return ta[2] < tb[2] ? -1 : (ta[2] > tb[2] ? 1 : 0);
+        }
+        if (ta[0] === 1) return ta[1] - tb[1];
+        return ta[2] < tb[2] ? -1 : (ta[2] > tb[2] ? 1 : 0);
+    });
+}
+function _extractMeta(obj, childField){
+    const meta = {};
+    if (!obj || typeof obj !== 'object') return meta;
+    Object.keys(obj).forEach(f => {
+        if (f === childField) return;
+        const c = _canon(obj[f]);
+        if (c === 'null' || c === '{}' || c === '[]') return;
+        meta[f] = c;
+    });
+    return meta;
+}
+function _readKeyedMap(v, childField){
+    const rawEntries = [];
+    if (Array.isArray(v)) {
+        for (let i = 0; i < v.length; i++) {
+            if (v[i] !== null && v[i] !== undefined) rawEntries.push([String(i), v[i]]);
+        }
+    } else if (v && typeof v === 'object') {
+        Object.keys(v).forEach(fk => {
+            if (v[fk] !== null && v[fk] !== undefined) rawEntries.push([fk, v[fk]]);
+        });
+    }
+    const sorted = _sortKeyedEntries(rawEntries);
+    const arr = [], map = {}, childMaps = {};
+    sorted.forEach(([fk, item]) => {
+        if (item && typeof item === 'object') {
+            _setKey(item, fk);
+            if (childField) {
+                const ch = _readKeyedMap(item[childField], null);
+                item[childField] = ch.arr;
+                childMaps[fk] = ch.map;
+            }
+        }
+        map[fk] = item;
+        arr.push(item);
+    });
+    return { arr, map, childMaps };
+}
 function _normArr(v){
     if (v === null || v === undefined) return { arr: [], clean: true };
-    if (Array.isArray(v)) { const hole = v.some(x => x === null || x === undefined); return { arr: v.filter(x => x !== null && x !== undefined), clean: !hole }; }
+    if (Array.isArray(v)) {
+        const hole = v.some(x => x === null || x === undefined);
+        return { arr: v.filter(x => x !== null && x !== undefined), clean: !hole };
+    }
     if (typeof v === 'object') {
         const ks = Object.keys(v); const seq = ks.every((k, i) => String(i) === k);
-        const sorted = seq ? ks : ks.slice().sort((a, b) => (+a) - (+b));
-        return { arr: sorted.map(k => v[k]).filter(x => x !== null && x !== undefined), clean: seq };
+        const sorted = _sortKeyedEntries(ks.map(k => [k, v[k]]));
+        return { arr: sorted.map(([, val]) => val).filter(x => x !== null && x !== undefined), clean: seq };
     }
     return { arr: [], clean: false };
 }
+function _buildNestedParentObj(parent, childField){
+    const childPrefix = (childField === 'transactions') ? 't_' : 'r_';
+    const out = {};
+    Object.keys(parent).forEach(f => {
+        if (f === childField) return;
+        const c = _canon(parent[f]);
+        if (c === 'null' || c === '{}' || c === '[]') return;
+        out[f] = _cleanJSON(parent[f]);
+    });
+    const children = Array.isArray(parent[childField]) ? parent[childField] : [];
+    const chMap = {};
+    children.forEach(ch => {
+        if (!ch || typeof ch !== 'object') return;
+        const ck = _ensureKey(ch, childPrefix, true);
+        chMap[ck] = _cleanJSON(ch);
+    });
+    if (Object.keys(chMap).length) out[childField] = chMap;
+    return out;
+}
+function _makeNestedParentShadow(parent, childField){
+    const children = Array.isArray(parent[childField]) ? parent[childField] : [];
+    const chCanon = {};
+    children.forEach(ch => {
+        if (!ch || typeof ch !== 'object') return;
+        const ck = _getKey(ch);
+        if (ck) chCanon[ck] = _canon(ch);
+    });
+    return { meta: _extractMeta(parent, childField), children: chCanon };
+}
+function _cloneNestedParentShadow(ps){
+    return ps ? { meta: Object.assign({}, ps.meta), children: Object.assign({}, ps.children) } : null;
+}
+function _emptyShadow(k){
+    if (STRING_LIST_KEYS.includes(k)) return { kind: 'strings', list: [] };
+    if (FLAT_KEYED.includes(k)) return { kind: 'flat', map: {} };
+    if (NESTED_CHILD[k]) return { kind: 'nested', childField: NESTED_CHILD[k], map: {} };
+    return { kind: 'flat', map: {} };
+}
+function _shadowCount(sh){
+    if (!sh) return 0;
+    if (sh.kind === 'strings') return Array.isArray(sh.list) ? sh.list.length : 0;
+    if (sh.map) return Object.keys(sh.map).length;
+    if (Array.isArray(sh)) return sh.length;
+    return 0;
+}
+function _objMapsEqual(a, b){
+    const ka = Object.keys(a), kb = Object.keys(b);
+    if (ka.length !== kb.length) return false;
+    for (let i = 0; i < ka.length; i++) { const k = ka[i]; if (!(k in b) || a[k] !== b[k]) return false; }
+    return true;
+}
+function _arrSameStrings(a, b){
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+}
+function _arrSameKeyed(a, b, childField){
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+        if (_getKey(a[i]) !== _getKey(b[i])) return false;
+        if (childField) {
+            if (!_objMapsEqual(_extractMeta(a[i], childField), _extractMeta(b[i], childField))) return false;
+            const ca = Array.isArray(a[i][childField]) ? a[i][childField] : [];
+            const cb = Array.isArray(b[i][childField]) ? b[i][childField] : [];
+            if (!_arrSameKeyed(ca, cb, null)) return false;
+        } else {
+            if (_canon(a[i]) !== _canon(b[i])) return false;
+        }
+    }
+    return true;
+}
+
 function _markUnsynced(){ try { localStorage.setItem(_sk('unsynced'), String(Date.now())); } catch(e){} }
 function _clearUnsynced(){ try { localStorage.removeItem(_sk('unsynced')); } catch(e){} }
 function _warnOnce(key, msg){ window._warned = window._warned || {}; if (window._warned[key]) return; window._warned[key] = 1; try { showToast(msg, 'error'); } catch(e){} }
+
+/* Pure read-only check: does local state differ from last known server shadow? */
 function _localDirty(){
     const L = _localData();
     return SYNC_KEYS.some(k => {
-        const sh = window._serverShadow[k]; const a = Array.isArray(L[k]) ? L[k] : [];
-        if (!sh || sh.length !== a.length) return true;
-        for (let i = 0; i < a.length; i++) if (_canon(a[i]) !== sh[i]) return true;
+        const sh = window._serverShadow[k];
+        const a = Array.isArray(L[k]) ? L[k] : [];
+        if (STRING_LIST_KEYS.includes(k)) {
+            if (!sh || sh.kind !== 'strings') return true;
+            return !_arrSameStrings(a, sh.list);
+        }
+        if (FLAT_KEYED.includes(k)) {
+            if (!sh || sh.kind !== 'flat') return true;
+            const shKeys = Object.keys(sh.map);
+            if (a.length !== shKeys.length) return true;
+            const seen = new Set();
+            for (let i = 0; i < a.length; i++) {
+                const fk = _getKey(a[i]);
+                if (!fk || !(fk in sh.map) || seen.has(fk)) return true;
+                seen.add(fk);
+                if (_canon(a[i]) !== sh.map[fk]) return true;
+            }
+            return false;
+        }
+        const childField = NESTED_CHILD[k];
+        if (childField) {
+            if (!sh || sh.kind !== 'nested') return true;
+            const shKeys = Object.keys(sh.map);
+            if (a.length !== shKeys.length) return true;
+            const seen = new Set();
+            for (let i = 0; i < a.length; i++) {
+                const pk = _getKey(a[i]);
+                if (!pk || !(pk in sh.map) || seen.has(pk)) return true;
+                seen.add(pk);
+                const sp = sh.map[pk];
+                if (!_objMapsEqual(_extractMeta(a[i], childField), sp.meta)) return true;
+                const ch = Array.isArray(a[i][childField]) ? a[i][childField] : [];
+                const chKeys = Object.keys(sp.children);
+                if (ch.length !== chKeys.length) return true;
+                const chSeen = new Set();
+                for (let j = 0; j < ch.length; j++) {
+                    const ck = _getKey(ch[j]);
+                    if (!ck || !(ck in sp.children) || chSeen.has(ck)) return true;
+                    chSeen.add(ck);
+                    if (_canon(ch[j]) !== sp.children[ck]) return true;
+                }
+            }
+            return false;
+        }
         return false;
     });
 }
 
-/* Build the minimal multi-path update: only changed / added / removed items */
+/* Build minimal conflict-free multi-path update: per-key for flat records, per-meta-field & per-row for nested extracts/inventory */
 function _buildUpdates(){
-    const L = _localData(); const updates = {}; const newShadow = {};
+    const L = _localData();
+    const updates = {};
+    const sentOps = [];
+    const touchedKeys = new Set();
+
     SYNC_KEYS.forEach(k => {
         const a = Array.isArray(L[k]) ? L[k] : [];
-        const cur = a.map(_canon);
         const sh = window._serverShadow[k];
-        if (!sh || (window._serverMissing && window._serverMissing[k])) {
-            if (!sh || cur.length !== sh.length || cur.some((s, i) => s !== sh[i])) {
+        const missing = !!(window._serverMissing && window._serverMissing[k]);
+
+        if (STRING_LIST_KEYS.includes(k)) {
+            const prevList = (sh && sh.kind === 'strings') ? sh.list.slice() : null;
+            if (!prevList || missing || !_arrSameStrings(a, prevList)) {
                 updates[DB_PATH + '/' + k] = a.length ? _cleanJSON(a) : null;
-                newShadow[k] = cur;
+                sentOps.push({ type: 'strings', k, list: a.slice(), prevList });
+                touchedKeys.add(k);
             }
             return;
         }
-        let changed = false; const n = Math.max(cur.length, sh.length);
-        for (let i = 0; i < n; i++) {
-            if (i >= cur.length) { updates[DB_PATH + '/' + k + '/' + i] = null; changed = true; }
-            else if (i >= sh.length || cur[i] !== sh[i]) { updates[DB_PATH + '/' + k + '/' + i] = _cleanJSON(a[i]); changed = true; }
+
+        if (FLAT_KEYED.includes(k)) {
+            if (!sh || sh.kind !== 'flat' || missing) {
+                const mapObj = {}, mapCanon = {};
+                a.forEach(item => {
+                    if (!item || typeof item !== 'object') return;
+                    const fk = _ensureKey(item, 'k_', false);
+                    mapObj[fk] = _cleanJSON(item);
+                    mapCanon[fk] = _canon(item);
+                });
+                const prevMap = (sh && sh.kind === 'flat') ? sh.map : null;
+                if (!prevMap || !_objMapsEqual(mapCanon, prevMap)) {
+                    updates[DB_PATH + '/' + k] = Object.keys(mapObj).length ? mapObj : null;
+                    sentOps.push({ type: 'flat_full', k, map: mapCanon });
+                    touchedKeys.add(k);
+                }
+                return;
+            }
+            const curMap = {}, objByKey = {};
+            a.forEach(item => {
+                if (!item || typeof item !== 'object') return;
+                const fk = _ensureKey(item, 'k_', false);
+                curMap[fk] = _canon(item);
+                objByKey[fk] = item;
+            });
+            Object.keys(curMap).forEach(fk => {
+                if (!(fk in sh.map) || curMap[fk] !== sh.map[fk]) {
+                    updates[DB_PATH + '/' + k + '/' + fk] = _cleanJSON(objByKey[fk]);
+                    sentOps.push({ type: 'flat_item', k, fk, val: curMap[fk], prev: sh.map[fk] });
+                    touchedKeys.add(k);
+                }
+            });
+            Object.keys(sh.map).forEach(fk => {
+                if (!(fk in curMap)) {
+                    updates[DB_PATH + '/' + k + '/' + fk] = null;
+                    sentOps.push({ type: 'flat_item', k, fk, val: null, prev: sh.map[fk] });
+                    touchedKeys.add(k);
+                }
+            });
+            return;
         }
-        if (changed) newShadow[k] = cur;
+
+        const childField = NESTED_CHILD[k];
+        if (childField) {
+            const childPrefix = (childField === 'transactions') ? 't_' : 'r_';
+            if (!sh || sh.kind !== 'nested' || missing) {
+                const mapObj = {}, mapShadow = {};
+                a.forEach(parent => {
+                    if (!parent || typeof parent !== 'object') return;
+                    const pk = _ensureKey(parent, 'k_', false);
+                    mapObj[pk] = _buildNestedParentObj(parent, childField);
+                    mapShadow[pk] = _makeNestedParentShadow(parent, childField);
+                });
+                updates[DB_PATH + '/' + k] = Object.keys(mapObj).length ? mapObj : null;
+                sentOps.push({ type: 'nested_full', k, childField, map: mapShadow });
+                touchedKeys.add(k);
+                return;
+            }
+            const seenParents = new Set();
+            a.forEach(parent => {
+                if (!parent || typeof parent !== 'object') return;
+                const pk = _ensureKey(parent, 'k_', false);
+                seenParents.add(pk);
+                if (!(pk in sh.map)) {
+                    const cleanParent = _buildNestedParentObj(parent, childField);
+                    updates[DB_PATH + '/' + k + '/' + pk] = cleanParent;
+                    sentOps.push({ type: 'nested_parent', k, childField, pk, val: _makeNestedParentShadow(parent, childField), prev: undefined });
+                    touchedKeys.add(k);
+                    return;
+                }
+                const sp = sh.map[pk];
+                const curMeta = _extractMeta(parent, childField);
+                Object.keys(curMeta).forEach(f => {
+                    if (!(f in sp.meta) || curMeta[f] !== sp.meta[f]) {
+                        updates[DB_PATH + '/' + k + '/' + pk + '/' + f] = _cleanJSON(parent[f]);
+                        sentOps.push({ type: 'nested_meta', k, childField, pk, field: f, val: curMeta[f], prev: sp.meta[f] });
+                        touchedKeys.add(k);
+                    }
+                });
+                Object.keys(sp.meta).forEach(f => {
+                    if (!(f in curMeta)) {
+                        updates[DB_PATH + '/' + k + '/' + pk + '/' + f] = null;
+                        sentOps.push({ type: 'nested_meta', k, childField, pk, field: f, val: null, prev: sp.meta[f] });
+                        touchedKeys.add(k);
+                    }
+                });
+                const children = Array.isArray(parent[childField]) ? parent[childField] : [];
+                const curChildren = {}, chObjByKey = {};
+                children.forEach(ch => {
+                    if (!ch || typeof ch !== 'object') return;
+                    const ck = _ensureKey(ch, childPrefix, true);
+                    curChildren[ck] = _canon(ch);
+                    chObjByKey[ck] = ch;
+                });
+                Object.keys(curChildren).forEach(ck => {
+                    if (!(ck in sp.children) || curChildren[ck] !== sp.children[ck]) {
+                        updates[DB_PATH + '/' + k + '/' + pk + '/' + childField + '/' + ck] = _cleanJSON(chObjByKey[ck]);
+                        sentOps.push({ type: 'nested_child', k, childField, pk, ck, val: curChildren[ck], prev: sp.children[ck] });
+                        touchedKeys.add(k);
+                    }
+                });
+                Object.keys(sp.children).forEach(ck => {
+                    if (!(ck in curChildren)) {
+                        updates[DB_PATH + '/' + k + '/' + pk + '/' + childField + '/' + ck] = null;
+                        sentOps.push({ type: 'nested_child', k, childField, pk, ck, val: null, prev: sp.children[ck] });
+                        touchedKeys.add(k);
+                    }
+                });
+            });
+            Object.keys(sh.map).forEach(pk => {
+                if (!seenParents.has(pk)) {
+                    updates[DB_PATH + '/' + k + '/' + pk] = null;
+                    sentOps.push({ type: 'nested_parent', k, childField, pk, val: null, prev: _cloneNestedParentShadow(sh.map[pk]) });
+                    touchedKeys.add(k);
+                }
+            });
+        }
     });
-    return { updates, newShadow };
+    return { updates, sentOps, touchedKeys: Array.from(touchedKeys) };
+}
+
+function _applySentOps(sentOps){
+    const sc = window._serverShadow;
+    sentOps.forEach(op => {
+        if (op.type === 'strings') {
+            const cur = sc[op.k];
+            if (!cur || cur.kind !== 'strings' || (op.prevList && _arrSameStrings(cur.list, op.prevList))) {
+                sc[op.k] = { kind: 'strings', list: op.list.slice() };
+            }
+            return;
+        }
+        if (op.type === 'flat_full') {
+            sc[op.k] = { kind: 'flat', map: Object.assign({}, op.map) };
+            return;
+        }
+        if (op.type === 'flat_item') {
+            if (!sc[op.k] || sc[op.k].kind !== 'flat') sc[op.k] = { kind: 'flat', map: {} };
+            const m = sc[op.k].map;
+            if (m[op.fk] === op.prev) {
+                if (op.val === null) delete m[op.fk];
+                else m[op.fk] = op.val;
+            }
+            return;
+        }
+        if (op.type === 'nested_full') {
+            const copy = {};
+            Object.keys(op.map).forEach(pk => { copy[pk] = _cloneNestedParentShadow(op.map[pk]); });
+            sc[op.k] = { kind: 'nested', childField: op.childField, map: copy };
+            return;
+        }
+        if (op.type === 'nested_parent') {
+            if (!sc[op.k] || sc[op.k].kind !== 'nested') sc[op.k] = { kind: 'nested', childField: op.childField, map: {} };
+            const m = sc[op.k].map;
+            if (op.val === null) {
+                if (_pkStillMatches(m[op.pk], op.prev)) delete m[op.pk];
+            } else if (!(op.pk in m)) {
+                m[op.pk] = _cloneNestedParentShadow(op.val);
+            }
+            return;
+        }
+        if (op.type === 'nested_meta') {
+            const p = sc[op.k] && sc[op.k].kind === 'nested' && sc[op.k].map[op.pk];
+            if (p && p.meta[op.field] === op.prev) {
+                if (op.val === null) delete p.meta[op.field];
+                else p.meta[op.field] = op.val;
+            }
+            return;
+        }
+        if (op.type === 'nested_child') {
+            const p = sc[op.k] && sc[op.k].kind === 'nested' && sc[op.k].map[op.pk];
+            if (p && p.children[op.ck] === op.prev) {
+                if (op.val === null) delete p.children[op.ck];
+                else p.children[op.ck] = op.val;
+            }
+        }
+    });
+}
+function _pkStillMatches(cur, prev){
+    if (!cur && !prev) return true;
+    if (!cur || !prev) return false;
+    return _objMapsEqual(cur.meta, prev.meta) && _objMapsEqual(cur.children, prev.children);
 }
 
 async function saveToServer(){
@@ -1646,21 +2034,17 @@ async function saveToServer(){
 
 async function _pushChanges(){
     const sc = window._serverShadow;
-    const hadData = (sc.contractors && sc.contractors.length) || (sc.payments && sc.payments.length);
+    const hadData = _shadowCount(sc.contractors) || _shadowCount(sc.payments);
     if (hadData && (!contractors || !contractors.length) && (!payments || !payments.length)) {
         console.warn('saveToServer Anti-Wipe Guard: Aborting save.');
         return;
     }
-    const { updates, newShadow } = _buildUpdates();
+    const { updates, sentOps, touchedKeys } = _buildUpdates();
     const paths = Object.keys(updates);
     if (!paths.length) { _clearUnsynced(); showSyncStatus('synced'); return; }
     _markUnsynced();
     window._localSaveInProgress = true;
     showSyncStatus('saving');
-    /* Record what we are sending BEFORE sending: Firebase echoes our own write back immediately,
-       and the merge must recognise it as ours (otherwise new items would be duplicated) */
-    const prevShadow = {};
-    Object.keys(newShadow).forEach(k => { prevShadow[k] = window._serverShadow[k]; window._serverShadow[k] = newShadow[k]; });
     let ok = false, errMsg = '';
     try {
         const root = _fbRef('/');
@@ -1675,18 +2059,78 @@ async function _pushChanges(){
     }
     window._localSaveInProgress = false;
     if (ok) {
-        Object.keys(newShadow).forEach(k => { if (window._serverMissing) delete window._serverMissing[k]; });
+        _applySentOps(sentOps);
+        touchedKeys.forEach(k => { if (window._serverMissing) delete window._serverMissing[k]; });
         if (!_localDirty()) _clearUnsynced();
         isServerMode = true;
         showSyncStatus('synced');
         console.log('[SAVE] uploaded ' + paths.length + ' changed path(s)');
     } else {
-        /* write failed: restore what the server really has, so the next save re-sends these changes */
-        Object.keys(prevShadow).forEach(k => { if (window._serverShadow[k] === newShadow[k]) window._serverShadow[k] = prevShadow[k]; });
         showSyncStatus('error');
         if (/permission/i.test(errMsg)) showToast('🔒 لا توجد صلاحية للحفظ — سجّل الدخول مرة أخرى', 'error');
         else showToast('⚠️ فشل حفظ البيانات على السيرفر - تأكد من اتصال الإنترنت', 'error');
     }
+}
+
+/* 3-way keyed merge for flat records or child rows */
+function _mergeKeyedMap(oldCanonMap, localArr, remoteMap, keyPrefix, setRk){
+    const localMap = {}, localCanon = {};
+    (Array.isArray(localArr) ? localArr : []).forEach(item => {
+        if (!item || typeof item !== 'object') return;
+        const fk = _ensureKey(item, keyPrefix, setRk);
+        localMap[fk] = item;
+        localCanon[fk] = _canon(item);
+    });
+    const allKeys = new Set([...Object.keys(oldCanonMap), ...Object.keys(localMap), ...Object.keys(remoteMap)]);
+    const mergedEntries = [];
+    allKeys.forEach(fk => {
+        const inOld = fk in oldCanonMap;
+        const inLoc = fk in localMap;
+        const inRem = fk in remoteMap;
+        if (inLoc && !inOld) {
+            // Locally added (pending upload or own echo): keep local version (no duplication because same key)
+            mergedEntries.push([fk, localMap[fk]]);
+        } else if (inLoc && inOld) {
+            if (localCanon[fk] !== oldCanonMap[fk]) {
+                mergedEntries.push([fk, localMap[fk]]); // Locally edited: preserve my edit
+            } else if (inRem) {
+                mergedEntries.push([fk, remoteMap[fk]]); // Untouched locally: accept remote version
+            }
+            // else: untouched locally & deleted remotely -> drop
+        } else if (!inLoc && inOld) {
+            // Locally deleted -> keep deleted
+        } else if (inRem) {
+            // Added remotely by another user -> include
+            mergedEntries.push([fk, remoteMap[fk]]);
+        }
+    });
+    return _sortKeyedEntries(mergedEntries).map(([fk, obj]) => {
+        if (obj && typeof obj === 'object') _setKey(obj, fk);
+        return obj;
+    });
+}
+
+/* 3-way field-by-field merge for nested parent metadata + keyed child merge */
+function _mergeNestedParent(pk, oldParentSh, localParent, remoteParent, remoteChildMap, childField){
+    const childPrefix = (childField === 'transactions') ? 't_' : 'r_';
+    const oldMeta = oldParentSh.meta;
+    const localMeta = _extractMeta(localParent, childField);
+    const remoteMeta = _extractMeta(remoteParent, childField);
+    const allFields = new Set([...Object.keys(oldMeta), ...Object.keys(localMeta), ...Object.keys(remoteMeta)]);
+    const merged = {};
+    allFields.forEach(f => {
+        const inOld = f in oldMeta, inLoc = f in localMeta, inRem = f in remoteMeta;
+        if (inLoc && !inOld) merged[f] = localParent[f];
+        else if (inLoc && inOld) {
+            if (localMeta[f] !== oldMeta[f]) merged[f] = localParent[f];
+            else if (inRem) merged[f] = remoteParent[f];
+        } else if (!inLoc && !inOld && inRem) {
+            merged[f] = remoteParent[f];
+        }
+    });
+    merged[childField] = _mergeKeyedMap(oldParentSh.children, localParent[childField], remoteChildMap || {}, childPrefix, true);
+    _setKey(merged, pk);
+    return merged;
 }
 
 /* Apply data coming from the server (first load or live update from another device) */
@@ -1705,8 +2149,15 @@ function _applyRemote(data){
             contractors = []; payments = []; extracts = []; supplierExtracts = []; expenses = []; revenue = []; inventory = [];
             window._serverMissing = { items: true, supplyItemsList: true };
             window._serverShadow = {
-                items: items.map(_canon), supplyItemsList: supplyItemsList.map(_canon),
-                contractors: [], payments: [], extracts: [], supplierExtracts: [], expenses: [], revenue: [], inventory: []
+                items: { kind: 'strings', list: items.slice() },
+                supplyItemsList: { kind: 'strings', list: supplyItemsList.slice() },
+                contractors: { kind: 'flat', map: {} },
+                payments: { kind: 'flat', map: {} },
+                expenses: { kind: 'flat', map: {} },
+                revenue: { kind: 'flat', map: {} },
+                extracts: { kind: 'nested', childField: 'rows', map: {} },
+                supplierExtracts: { kind: 'nested', childField: 'rows', map: {} },
+                inventory: { kind: 'nested', childField: 'transactions', map: {} }
             };
             window._serverLoaded = true;
             isServerMode = true;
@@ -1722,36 +2173,103 @@ function _applyRemote(data){
         if (!window._serverLoaded) { showSyncStatus('error'); _warnOnce('emptyServer', '⚠️ السيرفر رجّع بيانات فاضية — تم الاحتفاظ ببيانات الجهاز ولن يتم الحفظ'); }
         return;
     }
+
     const first = !window._serverLoaded;
     const L = _localData();
     const next = {}, shadow = {};
     let changed = false, localDiffers = false;
+
     SYNC_KEYS.forEach(k => {
-        const { arr, clean } = _normArr(data[k]);
-        const remoteCanon = arr.map(_canon);
         const la = Array.isArray(L[k]) ? L[k] : [];
-        const localCanon = la.map(_canon);
         const oldSh = window._serverShadow[k];
-        let result;
-        if (first || !oldSh || isReadOnly()) {
-            result = arr;
-            if (!(localCanon.length === remoteCanon.length && localCanon.every((s, i) => s === remoteCanon[i]))) localDiffers = true;
-        } else {
-            const localChanged = !(oldSh.length === localCanon.length && localCanon.every((s, i) => s === oldSh[i]));
-            if (!localChanged) {
+
+        if (STRING_LIST_KEYS.includes(k)) {
+            const { arr } = _normArr(data[k]);
+            let result;
+            if (first || !oldSh || oldSh.kind !== 'strings' || isReadOnly()) {
                 result = arr;
-            } else if (oldSh.length === la.length && arr.length === la.length) {
-                result = la.map((x, i) => localCanon[i] !== oldSh[i] ? x : arr[i]);          // keep my edited items, take the rest from server
-            } else if (la.length > oldSh.length && localCanon.slice(0, oldSh.length).every((s, i) => s === oldSh[i])) {
-                result = arr.concat(la.slice(oldSh.length));                                 // I only appended: keep server list + my new items
+                if (!_arrSameStrings(la, arr)) localDiffers = true;
+            } else if (_arrSameStrings(la, oldSh.list)) {
+                result = arr;
             } else {
-                result = la;                                                                 // my add/delete still pending: keep mine, my save pushes it
+                // 3-way set merge: server ∪ localAdded \ localRemoved
+                const oldSet = new Set(oldSh.list);
+                const locSet = new Set(la);
+                const added = la.filter(x => !oldSet.has(x));
+                const removed = new Set(oldSh.list.filter(x => !locSet.has(x)));
+                result = arr.filter(x => !removed.has(x));
+                added.forEach(x => { if (!result.includes(x)) result.push(x); });
             }
+            shadow[k] = { kind: 'strings', list: arr.slice() };
+            if (!_arrSameStrings(result, la)) changed = true;
+            next[k] = result;
+            return;
         }
-        shadow[k] = clean ? remoteCanon : null;
-        const rc = result.map(_canon);
-        if (!(rc.length === localCanon.length && rc.every((s, i) => s === localCanon[i]))) changed = true;
-        next[k] = result;
+
+        if (FLAT_KEYED.includes(k)) {
+            const remote = _readKeyedMap(data[k], null);
+            const remoteCanonMap = {};
+            Object.keys(remote.map).forEach(fk => { remoteCanonMap[fk] = _canon(remote.map[fk]); });
+            let result;
+            if (first || !oldSh || oldSh.kind !== 'flat' || isReadOnly()) {
+                result = remote.arr;
+                if (la.length !== remote.arr.length || la.some((x, i) => _canon(x) !== _canon(remote.arr[i]))) localDiffers = true;
+            } else {
+                result = _mergeKeyedMap(oldSh.map, la, remote.map, 'k_', false);
+            }
+            shadow[k] = { kind: 'flat', map: remoteCanonMap };
+            if (!_arrSameKeyed(result, la, null)) changed = true;
+            next[k] = result;
+            return;
+        }
+
+        const childField = NESTED_CHILD[k];
+        if (childField) {
+            const remote = _readKeyedMap(data[k], childField);
+            const remoteParentShadow = {};
+            Object.keys(remote.map).forEach(pk => { remoteParentShadow[pk] = _makeNestedParentShadow(remote.map[pk], childField); });
+            let result;
+            if (first || !oldSh || oldSh.kind !== 'nested' || isReadOnly()) {
+                result = remote.arr;
+                if (la.length !== remote.arr.length || la.some((x, i) => _canon(x) !== _canon(remote.arr[i]))) localDiffers = true;
+            } else {
+                const localMap = {};
+                la.forEach(p => {
+                    if (!p || typeof p !== 'object') return;
+                    const pk = _ensureKey(p, 'k_', false);
+                    localMap[pk] = p;
+                });
+                const allPK = new Set([...Object.keys(oldSh.map), ...Object.keys(localMap), ...Object.keys(remote.map)]);
+                const mergedEntries = [];
+                allPK.forEach(pk => {
+                    const inOld = pk in oldSh.map, inLoc = pk in localMap, inRem = pk in remote.map;
+                    if (inLoc && !inOld) {
+                        mergedEntries.push([pk, localMap[pk]]);
+                    } else if (inLoc && inOld) {
+                        const sp = oldSh.map[pk];
+                        if (!inRem) {
+                            // Deleted remotely: accept deletion unless locally modified
+                            const locSh = _makeNestedParentShadow(localMap[pk], childField);
+                            const locDirty = !_objMapsEqual(locSh.meta, sp.meta) || !_objMapsEqual(locSh.children, sp.children);
+                            if (locDirty) mergedEntries.push([pk, localMap[pk]]);
+                        } else {
+                            mergedEntries.push([pk, _mergeNestedParent(pk, sp, localMap[pk], remote.map[pk], remote.childMaps[pk] || {}, childField)]);
+                        }
+                    } else if (!inLoc && inOld) {
+                        // Locally deleted -> keep deleted
+                    } else if (inRem) {
+                        mergedEntries.push([pk, remote.map[pk]]);
+                    }
+                });
+                result = _sortKeyedEntries(mergedEntries).map(([pk, obj]) => {
+                    if (obj && typeof obj === 'object') _setKey(obj, pk);
+                    return obj;
+                });
+            }
+            shadow[k] = { kind: 'nested', childField, map: remoteParentShadow };
+            if (!_arrSameKeyed(result, la, childField)) changed = true;
+            next[k] = result;
+        }
     });
 
     if (!isReadOnly() && first && localDiffers && localStorage.getItem(_sk('unsynced'))) {
@@ -1761,9 +2279,9 @@ function _applyRemote(data){
 
     window._serverMissing = window._serverMissing || {};
     if (getCurrentSite().allowEmptyServer) {
-        if (!next.items || !next.items.length) { next.items = [...DEFAULT_ITEMS, ...DEFAULT_SUPPLY_ITEMS]; shadow.items = next.items.map(_canon); window._serverMissing.items = true; }
+        if (!next.items || !next.items.length) { next.items = [...DEFAULT_ITEMS, ...DEFAULT_SUPPLY_ITEMS]; shadow.items = { kind: 'strings', list: next.items.slice() }; window._serverMissing.items = true; }
         else delete window._serverMissing.items;
-        if (!next.supplyItemsList || !next.supplyItemsList.length) { next.supplyItemsList = [...DEFAULT_SUPPLY_ITEMS]; shadow.supplyItemsList = next.supplyItemsList.map(_canon); window._serverMissing.supplyItemsList = true; }
+        if (!next.supplyItemsList || !next.supplyItemsList.length) { next.supplyItemsList = [...DEFAULT_SUPPLY_ITEMS]; shadow.supplyItemsList = { kind: 'strings', list: next.supplyItemsList.slice() }; window._serverMissing.supplyItemsList = true; }
         else delete window._serverMissing.supplyItemsList;
     }
     items = next.items; contractors = next.contractors; payments = next.payments; extracts = next.extracts;
@@ -2488,6 +3006,7 @@ function moveContractor(nameOrId, itemOrDir, possibleDir){
         }
     });
     contractors = newContractors;
+    contractors.forEach((c, i) => { c._ord = i; });
     save();
     if (typeof contractors !== 'undefined') window.contractors = contractors;
     if(isSupplyItem(item)) {
@@ -4119,6 +4638,7 @@ function moveExtractRow(idx, dir){
     const ex = extracts.find(x => String(x.id) === String(currentExtractId)); if(!ex || !ex.rows) return;
     const j = idx + dir; if(j < 0 || j >= ex.rows.length) return;
     const t = ex.rows[idx]; ex.rows[idx] = ex.rows[j]; ex.rows[j] = t;
+    ex.rows.forEach((r, i) => { r._ord = i; });
     const so = gi('extractSortOrder'); if(so && so.value !== 'none') so.value = 'none';
     renderExtract(); save();
 }
@@ -4127,6 +4647,7 @@ function moveSupExtractRow(idx, dir){
     const ex = supplierExtracts.find(x => String(x.id) === String(currentSupExtractId)); if(!ex || !ex.rows) return;
     const j = idx + dir; if(j < 0 || j >= ex.rows.length) return;
     const t = ex.rows[idx]; ex.rows[idx] = ex.rows[j]; ex.rows[j] = t;
+    ex.rows.forEach((r, i) => { r._ord = i; });
     const so = gi('supExtractSortOrder'); if(so && so.value !== 'none') so.value = 'none';
     renderSupExtract(); save();
 }
