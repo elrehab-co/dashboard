@@ -803,6 +803,7 @@ function doLogin(){
                                 <option value="التزامات غير متدوله">التزامات غير متدوله</option>
                                 <option value="اجور اضافيه">اجور اضافيه</option>
                                 <option value="اثاث و تجهيزات">اثاث و تجهيزات</option>
+                                <option value="تامينات المقاولات">تامينات المقاولات</option>
                             </select>
                         </div>
                         <div class="form-group">
@@ -853,6 +854,7 @@ function doLogin(){
                     <option value="التزامات غير متدوله">التزامات غير متدوله</option>
                     <option value="اجور اضافيه">اجور اضافيه</option>
                     <option value="اثاث و تجهيزات">اثاث و تجهيزات</option>
+                    <option value="تامينات المقاولات">تامينات المقاولات</option>
                 </select>
             </div>
 <div class="balance-card" id="expensesTotalCard">
@@ -4909,7 +4911,8 @@ const EXPENSE_TYPES = [
     'تجارب و اختبارات موقع',
     'التزامات غير متدوله',
     'اجور اضافيه',
-    'اثاث و تجهيزات'
+    'اثاث و تجهيزات',
+    'تامينات المقاولات'
 ];
 function buildExpenseTypeOptions(selectedVal, placeholder){
     const esc = v => String(v === undefined || v === null ? '' : v).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
@@ -5024,28 +5027,41 @@ const EXPENSE_TYPE_ALIASES = {
     'اوفر تايم': 'اجور اضافيه',
     'مقاول باطن': 'مقاولين باطن',
     'مقاولي باطن': 'مقاولين باطن',
-    'مورد': 'موردين'
+    'مورد': 'موردين',
+    'تامينات مقاولات': 'تامينات المقاولات'
 };
-function normalizeExpenseType(raw){
+function normalizeExpenseType(raw, desc, beneficiary){
     if (raw === undefined || raw === null) return '';
     const s = String(raw);
-    if (EXPENSE_TYPES.includes(s)) return s;
-    const n = _normArExp(s);
-    if (!n) return '';
-    if (EXPENSE_TYPE_NORM_MAP[n]) return EXPENSE_TYPE_NORM_MAP[n];
-    if (EXPENSE_TYPE_ALIASES[n]) return EXPENSE_TYPE_ALIASES[n];
-    if (n.includes('اختبار') || n.includes('تجارب')) return 'تجارب و اختبارات موقع';
-    if (n.includes('تراخيض') || (n.includes('تراخيص') && n.includes('حكوم'))) return 'رسوم و تراخيص حكوميه';
-    if (n.includes('التزامات') && n.includes('متد')) return 'التزامات غير متدوله';
-    if (n.includes('مكتبي') && n.includes('مطبوع')) return 'اداوات مكتبيه و مطبوعات';
-    return s.trim();
+    let base = '';
+    if (EXPENSE_TYPES.includes(s)) {
+        base = s;
+    } else {
+        const n = _normArExp(s);
+        if (!n) return '';
+        if (EXPENSE_TYPE_NORM_MAP[n]) base = EXPENSE_TYPE_NORM_MAP[n];
+        else if (EXPENSE_TYPE_ALIASES[n]) base = EXPENSE_TYPE_ALIASES[n];
+        else if (n.includes('اختبار') || n.includes('تجارب')) base = 'تجارب و اختبارات موقع';
+        else if (n.includes('تراخيض') || (n.includes('تراخيص') && n.includes('حكوم'))) base = 'رسوم و تراخيص حكوميه';
+        else if (n.includes('التزامات') && n.includes('متد')) base = 'التزامات غير متدوله';
+        else if (n.includes('مكتبي') && n.includes('مطبوع')) base = 'اداوات مكتبيه و مطبوعات';
+        else base = s.trim();
+    }
+    if (base === 'رسوم و تراخيص حكوميه' && desc) {
+        const nd = _normArExp(desc);
+        const nb = _normArExp(beneficiary);
+        if (nd.includes('سداد تامينات') || (nd.includes('تامينات') && (nd.includes('مناقص') || /\b[مج]\s*\d+/.test(nd) || nb.includes('التامينات الاجتماعيه')))) {
+            return 'تامينات المقاولات';
+        }
+    }
+    return base;
 }
 function normalizeAllLegacyExpenses(){
     if (typeof isReadOnly === 'function' && isReadOnly()) return 0;
     let changed = 0;
     (expenses || []).forEach(e => {
         if (!e || !e.type) return;
-        const next = normalizeExpenseType(e.type);
+        const next = normalizeExpenseType(e.type, e.description, e.beneficiary);
         if (next && next !== e.type) {
             e.type = next;
             e.updatedAt = new Date().toISOString();
@@ -5301,7 +5317,7 @@ function renderExpenses(){
     const normBanner = gi('expenseNormalizeBanner');
     if (normBanner) {
         const ro = (typeof isReadOnly === 'function' && isReadOnly());
-        const fixable = ro ? 0 : (expenses || []).filter(e => e && e.type && normalizeExpenseType(e.type) !== e.type).length;
+        const fixable = ro ? 0 : (expenses || []).filter(e => e && e.type && normalizeExpenseType(e.type, e.description, e.beneficiary) !== e.type).length;
         if (!ro && fixable > 0) {
             const nt = gi('expenseNormalizeText');
             if (nt) nt.textContent = '🔄 يوجد ' + toAr(fixable) + ' مصروف قديم بأنواع مختلفة عن القائمة الموحدة — اضغط لتوحيدها جميعاً وحفظها على السيرفر';
@@ -5962,8 +5978,8 @@ function importExcel(input,type){
                 rows.forEach(r=>{
                     const date=parseExcelDate(findCol(r,['تاريخ','date','يوم']));
                     const description=findCol(r,['بيان','وصف','تفاصيل','مصروف','description','البيان'])||'';
-                    const type2=normalizeExpenseType(findCol(r,['نوع','تصنيف','type','فئة'])||'');
                     const beneficiary=findCol(r,['مستفيد','اسم','جهة','beneficiary','المستلم'])||'';
+                    const type2=normalizeExpenseType(findCol(r,['نوع','تصنيف','type','فئة'])||'', description, beneficiary);
                     const amount=toNum(findCol(r,['قيمة','مبلغ','amount','المبلغ']));
                     if(amount>0&&(description||beneficiary)){
                         expenses.push({id:uid(),date:date||new Date().toISOString().slice(0,10),description,type:type2,beneficiary,amount,createdAt:new Date().toISOString()});
@@ -7192,6 +7208,7 @@ if (typeof saveStockCardPDF !== 'undefined') window.saveStockCardPDF = saveStock
                         <option value="التزامات غير متدوله">التزامات غير متدوله</option>
                         <option value="اجور اضافيه">اجور اضافيه</option>
                         <option value="اثاث و تجهيزات">اثاث و تجهيزات</option>
+                        <option value="تامينات المقاولات">تامينات المقاولات</option>
                     </select>
                 </div>
                 <div class="form-group">
