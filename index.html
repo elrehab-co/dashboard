@@ -867,6 +867,12 @@ function doLogin(){
                 </div>
             </div>
 
+            <!-- One-click Legacy Expense Type Normalization Banner (Admin only) -->
+            <div id="expenseNormalizeBanner" class="card" style="display:none;margin-bottom:16px;padding:12px 16px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.45);align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+                <span id="expenseNormalizeText" style="font-weight:600;font-size:0.92rem;color:var(--text-color);"></span>
+                <button type="button" class="btn btn-primary btn-sm" id="btnNormalizeExpenses" onclick="normalizeAllLegacyExpenses()">✨ توحيد أنواع المصروفات القديمة تلقائياً</button>
+            </div>
+
             <!-- Expenses Table -->
             <div class="card">
                 <div class="table-wrapper">
@@ -1290,6 +1296,7 @@ function applyPermissions(){
         #mobileHeader button[onclick*="saveAllData"],
         button[onclick*="new-payment"],
         #section-expenses .form-card,
+        #expenseNormalizeBanner,
         #section-revenue .form-card,
         .btn-delete,
         .btn-edit,
@@ -4923,6 +4930,142 @@ function buildExpenseTypeOptions(selectedVal, placeholder){
 window.EXPENSE_TYPES = EXPENSE_TYPES;
 window.buildExpenseTypeOptions = buildExpenseTypeOptions;
 
+function _normArExp(s){
+    return String(s === undefined || s === null ? '' : s)
+        .replace(/[\u064B-\u0652\u0640]/g, '')
+        .replace(/[أإآ]/g, 'ا')
+        .replace(/ة/g, 'ه')
+        .replace(/ى/g, 'ي')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+const EXPENSE_TYPE_NORM_MAP = {};
+EXPENSE_TYPES.forEach(t => { EXPENSE_TYPE_NORM_MAP[_normArExp(t)] = t; });
+const EXPENSE_TYPE_ALIASES = {
+    'اجور و مرتبات': 'اجور و رواتب',
+    'اجور ومرتبات': 'اجور و رواتب',
+    'رواتب و اجور': 'اجور و رواتب',
+    'رواتب واجور': 'اجور و رواتب',
+    'مرتبات و اجور': 'اجور و رواتب',
+    'مرتبات واجور': 'اجور و رواتب',
+    'اجور ورواتب': 'اجور و رواتب',
+    'مرتبات': 'اجور و رواتب',
+    'رواتب': 'اجور و رواتب',
+    'اجور': 'اجور و رواتب',
+    'مصروفات تشغيل': 'مصروفات تشغيليه',
+    'مصاريف تشغيل': 'مصروفات تشغيليه',
+    'مصاريف تشغيليه': 'مصروفات تشغيليه',
+    'تشغيليه': 'مصروفات تشغيليه',
+    'تشغيل': 'مصروفات تشغيليه',
+    'مصروفات اداريه': 'مصروفات اداريه و عموميه',
+    'مصاريف اداريه': 'مصروفات اداريه و عموميه',
+    'مصاريف اداريه و عموميه': 'مصروفات اداريه و عموميه',
+    'مصروفات اداريه وعموميه': 'مصروفات اداريه و عموميه',
+    'مصاريف اداريه وعموميه': 'مصروفات اداريه و عموميه',
+    'اداريه و عموميه': 'مصروفات اداريه و عموميه',
+    'اداريه': 'مصروفات اداريه و عموميه',
+    'اختبارات و تجارب موقع': 'تجارب و اختبارات موقع',
+    'اختبارات وتجارب موقع': 'تجارب و اختبارات موقع',
+    'اختبارت و تجارب موقع': 'تجارب و اختبارات موقع',
+    'اختبارات ه اجلرب موقع': 'تجارب و اختبارات موقع',
+    'اختبارات موقع': 'تجارب و اختبارات موقع',
+    'تجارب موقع': 'تجارب و اختبارات موقع',
+    'اختبارات و تجارب': 'تجارب و اختبارات موقع',
+    'تجارب واختبارات موقع': 'تجارب و اختبارات موقع',
+    'سلف': 'سلف عاملين',
+    'سلف موظفين': 'سلف عاملين',
+    'سلف عمال': 'سلف عاملين',
+    'مصروفات بنكيه': 'مصروفات بنكيه و فوائد',
+    'مصاريف بنكيه': 'مصروفات بنكيه و فوائد',
+    'مصروفات بنكيه وفوائد': 'مصروفات بنكيه و فوائد',
+    'مصاريف بنكيه و فوائد': 'مصروفات بنكيه و فوائد',
+    'عمولات بنكيه': 'مصروفات بنكيه و فوائد',
+    'فوائد بنكيه': 'مصروفات بنكيه و فوائد',
+    'التزامات غير متداوله': 'التزامات غير متدوله',
+    'رسوم و تراخيض حكوميه': 'رسوم و تراخيص حكوميه',
+    'رسوم وتراخيص حكوميه': 'رسوم و تراخيص حكوميه',
+    'رسوم حكوميه': 'رسوم و تراخيص حكوميه',
+    'تراخيص حكوميه': 'رسوم و تراخيص حكوميه',
+    'ادوات مكتبيه و مطبوعات': 'اداوات مكتبيه و مطبوعات',
+    'ادوات مكتبيه ومطبوعات': 'اداوات مكتبيه و مطبوعات',
+    'اداوات مكتبيه ومطبوعات': 'اداوات مكتبيه و مطبوعات',
+    'ادوات مكتبيه': 'اداوات مكتبيه و مطبوعات',
+    'مطبوعات': 'اداوات مكتبيه و مطبوعات',
+    'اكراميات': 'اكراميات تسيير اعمال',
+    'اكراميات و تسيير اعمال': 'اكراميات تسيير اعمال',
+    'بوفيه': 'بوفيه و ضيافه',
+    'ضيافه': 'بوفيه و ضيافه',
+    'بوفيه وضيافه': 'بوفيه و ضيافه',
+    'عهد': 'عهد الموظفين',
+    'عهده': 'عهد الموظفين',
+    'عهد عاملين': 'عهد الموظفين',
+    'وقود': 'وقود و محروقات',
+    'محروقات': 'وقود و محروقات',
+    'وقود ومحروقات': 'وقود و محروقات',
+    'بنزين': 'وقود و محروقات',
+    'سولار': 'وقود و محروقات',
+    'خطاب ضمان': 'غطاء خطاب ضمان',
+    'غطاء خطابات ضمان': 'غطاء خطاب ضمان',
+    'اشراف': 'اشراف هندسى',
+    'عماله مؤقته': 'عماله مؤقته و اجور',
+    'عماله مؤقته واجور': 'عماله مؤقته و اجور',
+    'اجور عماله مؤقته': 'عماله مؤقته و اجور',
+    'صيانه': 'صيانه و اصلاحات',
+    'صيانه واصلاحات': 'صيانه و اصلاحات',
+    'تامينات مشروع': 'تامينات و تراخيص مشروع',
+    'تامينات وتراخيص مشروع': 'تامينات و تراخيص مشروع',
+    'تامينات و تراخيص': 'تامينات و تراخيص مشروع',
+    'اثاث': 'اثاث و تجهيزات',
+    'اثاث وتجهيزات': 'اثاث و تجهيزات',
+    'نقل وتجهيزات': 'نقل و تجهيزات',
+    'مواد ومهمات': 'مواد و مهمات',
+    'مهمات وادوات موقع': 'مهمات و ادوات موقع',
+    'اضافي': 'اجور اضافيه',
+    'اوفر تايم': 'اجور اضافيه',
+    'مقاول باطن': 'مقاولين باطن',
+    'مقاولي باطن': 'مقاولين باطن',
+    'مورد': 'موردين'
+};
+function normalizeExpenseType(raw){
+    if (raw === undefined || raw === null) return '';
+    const s = String(raw);
+    if (EXPENSE_TYPES.includes(s)) return s;
+    const n = _normArExp(s);
+    if (!n) return '';
+    if (EXPENSE_TYPE_NORM_MAP[n]) return EXPENSE_TYPE_NORM_MAP[n];
+    if (EXPENSE_TYPE_ALIASES[n]) return EXPENSE_TYPE_ALIASES[n];
+    if (n.includes('اختبار') || n.includes('تجارب')) return 'تجارب و اختبارات موقع';
+    if (n.includes('تراخيض') || (n.includes('تراخيص') && n.includes('حكوم'))) return 'رسوم و تراخيص حكوميه';
+    if (n.includes('التزامات') && n.includes('متد')) return 'التزامات غير متدوله';
+    if (n.includes('مكتبي') && n.includes('مطبوع')) return 'اداوات مكتبيه و مطبوعات';
+    return s.trim();
+}
+function normalizeAllLegacyExpenses(){
+    if (typeof isReadOnly === 'function' && isReadOnly()) return 0;
+    let changed = 0;
+    (expenses || []).forEach(e => {
+        if (!e || !e.type) return;
+        const next = normalizeExpenseType(e.type);
+        if (next && next !== e.type) {
+            e.type = next;
+            e.updatedAt = new Date().toISOString();
+            changed++;
+        }
+    });
+    if (changed > 0) {
+        save();
+        renderExpenses();
+        try { renderOverview(); } catch(e){}
+        try { renderFinancialSummary(); } catch(e){}
+        showToast('✅ تم توحيد ' + toAr(changed) + ' مصروف لتطابق القائمة الموحدة وحفظها على السيرفر', 'success');
+    } else {
+        showToast('✅ جميع المصروفات مطابقة للقائمة الموحدة بالفعل', 'info');
+    }
+    return changed;
+}
+window.normalizeExpenseType = normalizeExpenseType;
+window.normalizeAllLegacyExpenses = normalizeAllLegacyExpenses;
+
 function openEditExpenseModal(target) {
     if (typeof isReadOnly === 'function' && isReadOnly()) return;
     if (!expenses || !expenses.length) return;
@@ -5155,6 +5298,18 @@ function renderExpenses(){
     const total = fil.reduce((s,r) => s + (parseFloat(r.amount) || 0), 0);
     const totalEl = gi('expensesGrandTotal'); if (totalEl) totalEl.textContent = fmtCur(total);
     const countEl = gi('expensesCount'); if (countEl) countEl.textContent = toAr(fil.length) + ' مصروف';
+    const normBanner = gi('expenseNormalizeBanner');
+    if (normBanner) {
+        const ro = (typeof isReadOnly === 'function' && isReadOnly());
+        const fixable = ro ? 0 : (expenses || []).filter(e => e && e.type && normalizeExpenseType(e.type) !== e.type).length;
+        if (!ro && fixable > 0) {
+            const nt = gi('expenseNormalizeText');
+            if (nt) nt.textContent = '🔄 يوجد ' + toAr(fixable) + ' مصروف قديم بأنواع مختلفة عن القائمة الموحدة — اضغط لتوحيدها جميعاً وحفظها على السيرفر';
+            normBanner.style.display = 'flex';
+        } else {
+            normBanner.style.display = 'none';
+        }
+    }
     const tb = gi('expensesBody');
     if (tb) {
         if (!fil.length) {
@@ -5807,7 +5962,7 @@ function importExcel(input,type){
                 rows.forEach(r=>{
                     const date=parseExcelDate(findCol(r,['تاريخ','date','يوم']));
                     const description=findCol(r,['بيان','وصف','تفاصيل','مصروف','description','البيان'])||'';
-                    const type2=findCol(r,['نوع','تصنيف','type','فئة'])||'';
+                    const type2=normalizeExpenseType(findCol(r,['نوع','تصنيف','type','فئة'])||'');
                     const beneficiary=findCol(r,['مستفيد','اسم','جهة','beneficiary','المستلم'])||'';
                     const amount=toNum(findCol(r,['قيمة','مبلغ','amount','المبلغ']));
                     if(amount>0&&(description||beneficiary)){
