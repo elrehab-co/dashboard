@@ -773,7 +773,37 @@ function doLogin(){
                         </div>
                         <div class="form-group">
                             <label>نوع المصروف <span class="required">*</span></label>
-                            <input type="text" class="text-input" id="expenseType" placeholder="نوع المصروف" required>
+                            <select class="select-input" id="expenseType" required>
+                                <option value="">-- اختر نوع المصروف --</option>
+                                <option value="مصروفات اداريه و عموميه">مصروفات اداريه و عموميه</option>
+                                <option value="مصروفات تشغيليه">مصروفات تشغيليه</option>
+                                <option value="اجور و رواتب">اجور و رواتب</option>
+                                <option value="عماله مؤقته و اجور">عماله مؤقته و اجور</option>
+                                <option value="مواد و مهمات">مواد و مهمات</option>
+                                <option value="سلف عاملين">سلف عاملين</option>
+                                <option value="وقود و محروقات">وقود و محروقات</option>
+                                <option value="عهد الموظفين">عهد الموظفين</option>
+                                <option value="ايجار معدات">ايجار معدات</option>
+                                <option value="مصروفات بنكيه و فوائد">مصروفات بنكيه و فوائد</option>
+                                <option value="بوفيه و ضيافه">بوفيه و ضيافه</option>
+                                <option value="نقل و تجهيزات">نقل و تجهيزات</option>
+                                <option value="اداوات مكتبيه و مطبوعات">اداوات مكتبيه و مطبوعات</option>
+                                <option value="اكراميات تسيير اعمال">اكراميات تسيير اعمال</option>
+                                <option value="صيانة حواسيب">صيانة حواسيب</option>
+                                <option value="مقاولين باطن">مقاولين باطن</option>
+                                <option value="موردين">موردين</option>
+                                <option value="صيانه و اصلاحات">صيانه و اصلاحات</option>
+                                <option value="مهمات و ادوات موقع">مهمات و ادوات موقع</option>
+                                <option value="رسوم و تراخيص حكوميه">رسوم و تراخيص حكوميه</option>
+                                <option value="مواد بناء">مواد بناء</option>
+                                <option value="تامينات و تراخيص مشروع">تامينات و تراخيص مشروع</option>
+                                <option value="غطاء خطاب ضمان">غطاء خطاب ضمان</option>
+                                <option value="اشراف هندسى">اشراف هندسى</option>
+                                <option value="تجارب و اختبارات موقع">تجارب و اختبارات موقع</option>
+                                <option value="التزامات غير متدوله">التزامات غير متدوله</option>
+                                <option value="اجور اضافيه">اجور اضافيه</option>
+                                <option value="اثاث و تجهيزات">اثاث و تجهيزات</option>
+                            </select>
                         </div>
                         <div class="form-group">
                             <label>اسم المستفيد <span class="required">*</span></label>
@@ -793,6 +823,37 @@ function doLogin(){
                 <input type="text" class="text-input date-input filter-date" id="expenseDateFrom" placeholder="من تاريخ" title="من تاريخ" onchange="renderExpenses()">
                 <input type="text" class="text-input date-input filter-date" id="expenseDateTo" placeholder="إلى تاريخ" title="إلى تاريخ" onchange="renderExpenses()">
                 <select class="select-input" id="expenseSortOrder" onchange="renderExpenses()"><option value="desc">الأحدث أولاً</option><option value="asc">الأقدم أولاً</option></select>
+                <select class="select-input" id="expenseTypeFilter" onchange="renderExpenses()">
+                    <option value="">كل أنواع المصاريف</option>
+                    <option value="مصروفات اداريه و عموميه">مصروفات اداريه و عموميه</option>
+                    <option value="مصروفات تشغيليه">مصروفات تشغيليه</option>
+                    <option value="اجور و رواتب">اجور و رواتب</option>
+                    <option value="عماله مؤقته و اجور">عماله مؤقته و اجور</option>
+                    <option value="مواد و مهمات">مواد و مهمات</option>
+                    <option value="سلف عاملين">سلف عاملين</option>
+                    <option value="وقود و محروقات">وقود و محروقات</option>
+                    <option value="عهد الموظفين">عهد الموظفين</option>
+                    <option value="ايجار معدات">ايجار معدات</option>
+                    <option value="مصروفات بنكيه و فوائد">مصروفات بنكيه و فوائد</option>
+                    <option value="بوفيه و ضيافه">بوفيه و ضيافه</option>
+                    <option value="نقل و تجهيزات">نقل و تجهيزات</option>
+                    <option value="اداوات مكتبيه و مطبوعات">اداوات مكتبيه و مطبوعات</option>
+                    <option value="اكراميات تسيير اعمال">اكراميات تسيير اعمال</option>
+                    <option value="صيانة حواسيب">صيانة حواسيب</option>
+                    <option value="مقاولين باطن">مقاولين باطن</option>
+                    <option value="موردين">موردين</option>
+                    <option value="صيانه و اصلاحات">صيانه و اصلاحات</option>
+                    <option value="مهمات و ادوات موقع">مهمات و ادوات موقع</option>
+                    <option value="رسوم و تراخيص حكوميه">رسوم و تراخيص حكوميه</option>
+                    <option value="مواد بناء">مواد بناء</option>
+                    <option value="تامينات و تراخيص مشروع">تامينات و تراخيص مشروع</option>
+                    <option value="غطاء خطاب ضمان">غطاء خطاب ضمان</option>
+                    <option value="اشراف هندسى">اشراف هندسى</option>
+                    <option value="تجارب و اختبارات موقع">تجارب و اختبارات موقع</option>
+                    <option value="التزامات غير متدوله">التزامات غير متدوله</option>
+                    <option value="اجور اضافيه">اجور اضافيه</option>
+                    <option value="اثاث و تجهيزات">اثاث و تجهيزات</option>
+                </select>
             </div>
 <div class="balance-card" id="expensesTotalCard">
                 <div class="balance-item">
@@ -4813,6 +4874,55 @@ function printSupExtract(){
 // ========================================
 // EDIT EXPENSE & REVENUE HANDLERS
 // ========================================
+const EXPENSE_TYPES = [
+    'مصروفات اداريه و عموميه',
+    'مصروفات تشغيليه',
+    'اجور و رواتب',
+    'عماله مؤقته و اجور',
+    'مواد و مهمات',
+    'سلف عاملين',
+    'وقود و محروقات',
+    'عهد الموظفين',
+    'ايجار معدات',
+    'مصروفات بنكيه و فوائد',
+    'بوفيه و ضيافه',
+    'نقل و تجهيزات',
+    'اداوات مكتبيه و مطبوعات',
+    'اكراميات تسيير اعمال',
+    'صيانة حواسيب',
+    'مقاولين باطن',
+    'موردين',
+    'صيانه و اصلاحات',
+    'مهمات و ادوات موقع',
+    'رسوم و تراخيص حكوميه',
+    'مواد بناء',
+    'تامينات و تراخيص مشروع',
+    'غطاء خطاب ضمان',
+    'اشراف هندسى',
+    'تجارب و اختبارات موقع',
+    'التزامات غير متدوله',
+    'اجور اضافيه',
+    'اثاث و تجهيزات'
+];
+function buildExpenseTypeOptions(selectedVal, placeholder){
+    const esc = v => String(v === undefined || v === null ? '' : v).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    const raw = selectedVal === undefined || selectedVal === null ? '' : String(selectedVal);
+    const trimmed = raw.trim();
+    const parts = [];
+    if (placeholder !== undefined && placeholder !== null && placeholder !== '') {
+        parts.push('<option value="">' + esc(placeholder) + '</option>');
+    }
+    if (raw && !EXPENSE_TYPES.includes(trimmed)) {
+        parts.push('<option value="' + esc(raw) + '" selected>' + esc(raw) + '</option>');
+    }
+    EXPENSE_TYPES.forEach(t => {
+        parts.push('<option value="' + esc(t) + '"' + (trimmed === t ? ' selected' : '') + '>' + esc(t) + '</option>');
+    });
+    return parts.join('');
+}
+window.EXPENSE_TYPES = EXPENSE_TYPES;
+window.buildExpenseTypeOptions = buildExpenseTypeOptions;
+
 function openEditExpenseModal(target) {
     if (typeof isReadOnly === 'function' && isReadOnly()) return;
     if (!expenses || !expenses.length) return;
@@ -4840,7 +4950,13 @@ function openEditExpenseModal(target) {
     setV('editExpenseId', exp.id || '');
     setV('editExpenseDate', formatDateDMY(exp.date));
     setV('editExpenseDescription', exp.description || '');
-    setV('editExpenseType', exp.type || '');
+    const etEl = gi('editExpenseType');
+    if (etEl) {
+        const expTypeVal = exp.type || '';
+        const expTypeTrim = String(expTypeVal).trim();
+        etEl.innerHTML = buildExpenseTypeOptions(expTypeVal, '-- اختر نوع المصروف --');
+        etEl.value = EXPENSE_TYPES.includes(expTypeTrim) ? expTypeTrim : expTypeVal;
+    }
     setV('editExpenseBeneficiary', exp.beneficiary || '');
     setV('editExpenseAmount', exp.amount || '');
     
@@ -5022,7 +5138,7 @@ window.submitEditRevenue = submitEditRevenue;
 function submitAddExpense(e){
     if (typeof isReadOnly === 'function' && isReadOnly()) return;
     if (e && e.preventDefault) e.preventDefault();
-    const date = gv('expenseDate'), desc = gv('expenseDescription').trim(), type = gv('expenseType');
+    const date = gv('expenseDate'), desc = gv('expenseDescription').trim(), type = (gv('expenseType') || '').trim();
     const beneficiary = gv('expenseBeneficiary').trim(), amount = parseFloat(gv('expenseAmount'));
     if(!date||!desc||!type||!beneficiary||!amount||amount<=0){showToast('⚠️ أكمل جميع البيانات','error');return;}
     expenses.push({id:uid(),date,description:desc,type,beneficiary,amount,createdAt:new Date().toISOString()});
@@ -5033,7 +5149,8 @@ function submitAddExpense(e){
 
 function renderExpenses(){
     const df = gv('expenseDateFrom'), dt = gv('expenseDateTo'), so = gv('expenseSortOrder') || 'desc';
-    let fil = (expenses || []).filter(r => (!df || r.date >= df) && (!dt || r.date <= dt));
+    const tf = (gv('expenseTypeFilter') || '').trim();
+    let fil = (expenses || []).filter(r => (!df || r.date >= df) && (!dt || r.date <= dt) && (!tf || (r.type || '').trim() === tf));
     fil.sort((a,b) => so === 'desc' ? parseDateValue(b.date) - parseDateValue(a.date) : parseDateValue(a.date) - parseDateValue(b.date));
     const total = fil.reduce((s,r) => s + (parseFloat(r.amount) || 0), 0);
     const totalEl = gi('expensesGrandTotal'); if (totalEl) totalEl.textContent = fmtCur(total);
@@ -5050,7 +5167,7 @@ function renderExpenses(){
                         <td>${toAr(i+1)}</td>
                         <td><input type="text" class="extract-input" id="inline_exp_date_${realIdx}" value="${formatDateDMY(r.date)}" style="width:90px;text-align:center;"></td>
                         <td><input type="text" class="extract-input" id="inline_exp_desc_${realIdx}" value="${r.description||''}" style="width:140px;"></td>
-                        <td><input type="text" class="extract-input" id="inline_exp_type_${realIdx}" value="${r.type||''}" style="width:100px;"></td>
+                        <td><select class="extract-input" id="inline_exp_type_${realIdx}" style="min-width:150px;">${buildExpenseTypeOptions(r.type || '', '-- اختر نوع المصروف --')}</select></td>
                         <td><input type="text" class="extract-input" id="inline_exp_ben_${realIdx}" value="${r.beneficiary||''}" style="width:120px;"></td>
                         <td><input type="number" class="extract-input num" id="inline_exp_amt_${realIdx}" value="${r.amount||''}" style="width:80px;text-align:center;"></td>
                         <td style="white-space:nowrap;text-align:center;">
@@ -6451,7 +6568,7 @@ function exportExpensesToExcel() {
 
     let fil = expenses.filter(e => {
         return (!search || e.description.toLowerCase().includes(search) || (e.beneficiary && e.beneficiary.toLowerCase().includes(search)))
-        && (!typeF || e.type === typeF) && (!df || e.date >= df) && (!dt || e.date <= dt);
+        && (!typeF || (e.type || '').trim() === typeF) && (!df || e.date >= df) && (!dt || e.date <= dt);
     }).sort((a,b) => parseDateValue(b.date) - parseDateValue(a.date));
 
     const data = [
@@ -6890,7 +7007,37 @@ if (typeof saveStockCardPDF !== 'undefined') window.saveStockCardPDF = saveStock
                 </div>
                 <div class="form-group">
                     <label>نوع المصروف <span class="required">*</span></label>
-                    <input type="text" class="text-input" id="editExpenseType" placeholder="نوع المصروف (مثال: إدارية، صيانة...)" required>
+                    <select class="select-input" id="editExpenseType" required>
+                        <option value="">-- اختر نوع المصروف --</option>
+                        <option value="مصروفات اداريه و عموميه">مصروفات اداريه و عموميه</option>
+                        <option value="مصروفات تشغيليه">مصروفات تشغيليه</option>
+                        <option value="اجور و رواتب">اجور و رواتب</option>
+                        <option value="عماله مؤقته و اجور">عماله مؤقته و اجور</option>
+                        <option value="مواد و مهمات">مواد و مهمات</option>
+                        <option value="سلف عاملين">سلف عاملين</option>
+                        <option value="وقود و محروقات">وقود و محروقات</option>
+                        <option value="عهد الموظفين">عهد الموظفين</option>
+                        <option value="ايجار معدات">ايجار معدات</option>
+                        <option value="مصروفات بنكيه و فوائد">مصروفات بنكيه و فوائد</option>
+                        <option value="بوفيه و ضيافه">بوفيه و ضيافه</option>
+                        <option value="نقل و تجهيزات">نقل و تجهيزات</option>
+                        <option value="اداوات مكتبيه و مطبوعات">اداوات مكتبيه و مطبوعات</option>
+                        <option value="اكراميات تسيير اعمال">اكراميات تسيير اعمال</option>
+                        <option value="صيانة حواسيب">صيانة حواسيب</option>
+                        <option value="مقاولين باطن">مقاولين باطن</option>
+                        <option value="موردين">موردين</option>
+                        <option value="صيانه و اصلاحات">صيانه و اصلاحات</option>
+                        <option value="مهمات و ادوات موقع">مهمات و ادوات موقع</option>
+                        <option value="رسوم و تراخيص حكوميه">رسوم و تراخيص حكوميه</option>
+                        <option value="مواد بناء">مواد بناء</option>
+                        <option value="تامينات و تراخيص مشروع">تامينات و تراخيص مشروع</option>
+                        <option value="غطاء خطاب ضمان">غطاء خطاب ضمان</option>
+                        <option value="اشراف هندسى">اشراف هندسى</option>
+                        <option value="تجارب و اختبارات موقع">تجارب و اختبارات موقع</option>
+                        <option value="التزامات غير متدوله">التزامات غير متدوله</option>
+                        <option value="اجور اضافيه">اجور اضافيه</option>
+                        <option value="اثاث و تجهيزات">اثاث و تجهيزات</option>
+                    </select>
                 </div>
                 <div class="form-group">
                     <label>المستفيد / جهة الصرف <span class="required">*</span></label>
